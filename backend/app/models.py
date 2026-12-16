@@ -2,6 +2,7 @@
 
 from app.auth.models import User
 from app.db import Base
+from app.modules.applications.models import Application
 from app.modules.calendar.models import CalendarEvent
 from app.modules.dashboard.models import (
     Board,
@@ -19,6 +20,7 @@ from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscrip
 from app.modules.scripts.models import Script
 
 __all__ = [
+    "Application",
     "AppSecret",
     "Base",
     "CalendarEvent",

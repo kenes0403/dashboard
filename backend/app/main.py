@@ -9,6 +9,7 @@ from app.auth.deps import current_user
 from app.auth.router import router as auth_router
 from app.config import settings
 from app.db import engine
+from app.modules.applications.router import router as applications_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.google.router import router as google_router
@@ -47,6 +48,7 @@ app.include_router(google_router)
 for r in (
     dashboard_router,
     scripts_router,
+    applications_router,
     interviews_router,
     prep_router,
     calendar_router,

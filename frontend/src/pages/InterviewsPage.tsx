@@ -9,6 +9,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import type {
@@ -1036,7 +1037,13 @@ function ProcessCard({ p, onOpen }: { p: Interview; onOpen: () => void }) {
 export function InterviewsPage() {
   const list = useInterviews();
   const [view, setView] = useState<"active" | "closed">("active");
-  const [openId, setOpenId] = useState<number | null>(null);
+  const search = useSearch({ from: "/interviews" });
+  const navigate = useNavigate({ from: "/interviews" });
+  const [openId, setOpenIdState] = useState<number | null>(search.open ?? null);
+  const setOpenId = (id: number | null) => {
+    setOpenIdState(id);
+    if (id === null && search.open) void navigate({ search: {}, replace: true });
+  };
   const [newOpen, setNewOpen] = useState(false);
   const [bgOpen, setBgOpen] = useState(false);
 

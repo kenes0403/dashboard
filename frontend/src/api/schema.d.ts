@@ -479,6 +479,87 @@ export interface paths {
         patch: operations["update_script_scripts__script_id__patch"];
         trace?: never;
     };
+    "/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Applications */
+        get: operations["list_applications_applications_get"];
+        put?: never;
+        /** Create Application */
+        post: operations["create_application_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Csv
+         * @description Import a Jobright export. Safe to repeat: rows are matched by posting URL.
+         *
+         *     Rows with an interview or offer status get an interview card with an AI company brief.
+         */
+        post: operations["import_csv_applications_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Application */
+        delete: operations["delete_application_applications__aid__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Application
+         * @description Moving to interview/offer creates the interview card (with AI brief) if there is none.
+         */
+        patch: operations["update_application_applications__aid__patch"];
+        trace?: never;
+    };
+    "/applications/{aid}/interview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Interview
+         * @description Create the interview card for this application (no-op if it exists).
+         */
+        post: operations["start_interview_applications__aid__interview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interviews": {
         parameters: {
             query?: never;
@@ -864,6 +945,86 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApplicationIn */
+        ApplicationIn: {
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
+            /** Location */
+            location?: string | null;
+            /** Work Model */
+            work_model?: string | null;
+            /** Salary */
+            salary?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Applied On */
+            applied_on?: string | null;
+            /**
+             * Status
+             * @default applied
+             * @enum {string}
+             */
+            status?: "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+            /** Notes */
+            notes?: string | null;
+        };
+        /** ApplicationOut */
+        ApplicationOut: {
+            /** Id */
+            id: number;
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
+            /** Location */
+            location: string | null;
+            /** Work Model */
+            work_model: string | null;
+            /** Salary */
+            salary: string | null;
+            /** Url */
+            url: string | null;
+            /** Applied On */
+            applied_on: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+            /** Status On */
+            status_on: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Job Closed */
+            job_closed: boolean;
+            /** Notes */
+            notes: string | null;
+            /** Source */
+            source: string;
+            /** Interview Id */
+            interview_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApplicationPatch */
+        ApplicationPatch: {
+            /** Status */
+            status?: ("applied" | "interview" | "offer" | "rejected" | "withdrawn") | null;
+            /** Archived */
+            archived?: boolean | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** BoardDetail */
         BoardDetail: {
             /** Id */
@@ -1158,6 +1319,26 @@ export interface components {
             position?: number | null;
             /** Archived */
             archived?: boolean | null;
+        };
+        /** ImportIn */
+        ImportIn: {
+            /** Csv */
+            csv: string;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /** Total */
+            total: number;
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+            /** Unchanged */
+            unchanged: number;
+            /** Interviews */
+            interviews: number[];
+            /** Errors */
+            errors: string[];
         };
         /** Keys */
         Keys: {
@@ -2903,6 +3084,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_applications_applications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"][];
+                };
+            };
+        };
+    };
+    create_application_applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_csv_applications_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_application_applications__aid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_application_applications__aid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_interview_applications__aid__interview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
                 };
             };
             /** @description Validation Error */
