@@ -18,6 +18,10 @@ PUBLIC_URL=https://${host}
 #   terraform -chdir=infra/dns output -raw caddy_env
 # (SITE_ADDRESS, ROUTE53_ZONE_ID, CADDY_AWS_ACCESS_KEY_ID, CADDY_AWS_SECRET_ACCESS_KEY)
 
+# optional: laptop's LAN address, so the site also opens from the home network
+# (see deploy/README.md, "Доступ из LAN"). Empty = tailnet only.
+LAN_IP=
+
 POSTGRES_USER=lifeos
 POSTGRES_PASSWORD=${pg_pass}
 POSTGRES_DB=lifeos

@@ -1,8 +1,10 @@
 # Homelab override (laptop behind Tailscale). Used together with docker-compose.yml:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.homelab.yml   (set in deploy scripts)
 #
-# https://app.kenessary.com resolves to the laptop's Tailscale IP, and Caddy binds only
-# to that IP: the site is reachable from the tailnet, never from the LAN or internet.
+# https://app.kenessary.com resolves to the laptop's Tailscale IP, and Caddy binds to
+# that IP (tailnet) and to LAN_IP (home network, optional). Never to 0.0.0.0.
+# LAN_IP unset -> 127.0.0.1, i.e. no LAN access. LAN clients reach the same hostname by
+# mapping app.kenessary.com to LAN_IP in their hosts file (deploy/README.md, "Доступ из LAN").
 # TLS: Let's Encrypt via ACME DNS-01 in Route53 (caddy/Caddyfile.homelab, infra/dns).
 services:
   web:
@@ -17,3 +19,7 @@ services:
       - "${TS_IP:?tailscale IP unknown}:443:443"
       - "${TS_IP:?tailscale IP unknown}:443:443/udp"
       - "${TS_IP:?tailscale IP unknown}:80:80"
+      # LAN_IP in .env: the laptop's address in the home network (reserve it in DHCP)
+      - "${LAN_IP:-127.0.0.1}:443:443"
+      - "${LAN_IP:-127.0.0.1}:443:443/udp"
+      - "${LAN_IP:-127.0.0.1}:80:80"

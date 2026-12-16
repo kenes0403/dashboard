@@ -1,10 +1,10 @@
 # Деплой LifeOS на homelab-ноутбук (Ubuntu + Tailscale)
 
-Адрес: **https://app.kenessary.com**, доступен только с устройств в вашем tailnet.
+Адрес: **https://app.kenessary.com**, доступен с устройств в вашем tailnet и, по желанию, из домашней сети (см. [Доступ из LAN](#доступ-из-lan)).
 
 Как это устроено:
 - DNS-запись в Route53 указывает на Tailscale-IP ноутбука (100.x.y.z). Вне tailnet этот адрес никуда не ведёт.
-- Caddy слушает только этот IP: в LAN и в интернет порты не открыты.
+- Caddy слушает только этот IP и, если задан `LAN_IP`, адрес ноутбука в домашней сети. В интернет порты не открыты.
 - Сертификат Let's Encrypt Caddy получает через проверку DNS-01 в Route53, поэтому ноутбуку не нужен доступ из интернета.
 - CI деплоит через Tailscale SSH (порт 22), SSH-ключи ему не нужны.
 - Вы со своих устройств в tailnet входите обычным SSH по ключу на порт 2222, без авторизации в браузере.
@@ -22,7 +22,7 @@ Caddy ──DNS-01──▶ Route53 TXT _acme-challenge.app.kenessary.com ──
 | `make-env.sh` | ваш Mac | `deploy/.env.prod` со случайными паролями (в git не попадает) |
 | `deploy.sh` | ноутбук (вызывает CI) | pull образов по тегу, рестарт, health-check |
 | `backup.sh` / `restore.sh` | ноутбук | `pg_dump` каждую ночь в 03:30, 14 дней / восстановление |
-| `../docker-compose.homelab.yml` + `../caddy/Caddyfile.homelab` | ноутбук | Caddy на Tailscale-IP, TLS через Route53 |
+| `../docker-compose.homelab.yml` + `../caddy/Caddyfile.homelab` | ноутбук | Caddy на Tailscale-IP (и `LAN_IP`), TLS через Route53 |
 
 ## 1. Политика Tailscale (admin console → Access controls)
 
@@ -117,6 +117,25 @@ echo <token> | docker login ghcr.io -u <github-user> --password-stdin
 ```
 
 Первый запуск Caddy получает сертификат примерно за минуту. Ход видно в логах: `docker compose logs -f web`.
+
+## Доступ из LAN
+
+Чтобы открывать сайт с ПК в той же домашней сети без Tailscale.
+
+1. **Постоянный адрес ноутбука.** В роутере закрепите за ноутбуком IP (DHCP reservation), например `192.168.1.50`. Узнать текущий: `ip -4 addr` на ноутбуке.
+2. **Caddy слушает этот адрес.** В `/opt/lifeos/.env` на ноутбуке добавьте `LAN_IP=192.168.1.50`, затем `deploy/deploy.sh latest` (или дождитесь следующего деплоя). Проверка: `sudo ss -ltnp | grep -E ':(80|443) '` показывает и `100.x.y.z`, и `192.168.1.50`.
+3. **Имя на ПК.** Адрес остаётся тем же, `https://app.kenessary.com`, иначе не сойдутся сертификат, OAuth redirect и cookie. Добавьте строку в hosts:
+   - Windows: `C:\Windows\System32\drivers\etc\hosts` (Блокнот от администратора), затем `ipconfig /flushdns`
+   - macOS / Linux: `/etc/hosts`
+
+   ```
+   192.168.1.50  app.kenessary.com
+   ```
+4. Откройте https://app.kenessary.com. Вход через Google тот же, что и через Tailscale.
+
+Если на ПК тоже стоит Tailscale, строка в hosts имеет приоритет, и трафик пойдёт напрямую по LAN. Если на ноутбуке включён ufw, разрешите порты из домашней подсети: `sudo ufw allow from 192.168.1.0/24 to any port 80,443 proto tcp`.
+
+Сайт становится доступен любому устройству в домашней сети, но без входа через ваш Google-аккаунт (`ALLOWED_EMAIL`) данные никто не увидит.
 
 ## Эксплуатация
 
