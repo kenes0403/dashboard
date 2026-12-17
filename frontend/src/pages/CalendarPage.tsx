@@ -56,6 +56,8 @@ import { cn } from "@/lib/utils";
 type View = "day" | "week" | "month";
 const VIEW_KEY = "lifeos.calendar.view";
 const MAX_IN_CELL = 3;
+const GRID_FROM = 5; // day/week grid shows 5 AM…
+const GRID_TO = 21; // …to 9 PM
 
 function loadView(): View {
   try {
@@ -433,10 +435,10 @@ export function CalendarPage() {
     () => [...list, ...routineEvents(routines.data ?? [], days)],
     [list, routines.data, days],
   );
-  // visible hours: around working hours, widened to fit every timed event on screen
+  // visible hours: always 5 AM–9 PM; widened only if an event on screen falls outside
   const hours = useMemo((): [number, number] => {
-    let lo = Math.floor((work?.start ?? 480) / 60) - 1;
-    let hi = Math.ceil((work?.end ?? 1020) / 60) + 2;
+    let lo = GRID_FROM;
+    let hi = GRID_TO;
     for (const e of gridEvents) {
       if (e.all_day) continue;
       const s = parseISO(e.start);
@@ -447,7 +449,7 @@ export function CalendarPage() {
       hi = Math.max(hi, sameDay ? en.getHours() + (en.getMinutes() ? 1 : 0) : 24);
     }
     return [Math.max(0, lo), Math.min(24, hi)];
-  }, [gridEvents, days, work?.start, work?.end]);
+  }, [gridEvents, days]);
   const openAvail = (tab: AvailabilityTab, routineId: number | null = null) => {
     setAvailTab(tab);
     setAvail({ tab, routineId });
