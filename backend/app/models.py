@@ -11,6 +11,7 @@ from app.modules.dashboard.models import (
     HabitCheck,
     Metric,
     MetricEntry,
+    QuickTodo,
     Task,
 )
 from app.modules.google.models import GoogleAccount
@@ -30,6 +31,7 @@ __all__ = [
     "GoogleAccount",
     "PrepProgress",
     "PushPrefs",
+    "QuickTodo",
     "PushSent",
     "PushSubscription",
     "Script",

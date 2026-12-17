@@ -309,7 +309,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Boards */
+        /**
+         * List Boards
+         * @description Projects with their task counts (open / done / overdue).
+         */
         get: operations["list_boards_dashboard_boards_get"];
         put?: never;
         /** Create Board */
@@ -335,8 +338,8 @@ export interface paths {
         delete: operations["delete_board_dashboard_boards__board_id__delete"];
         options?: never;
         head?: never;
-        /** Rename Board */
-        patch: operations["rename_board_dashboard_boards__board_id__patch"];
+        /** Update Board */
+        patch: operations["update_board_dashboard_boards__board_id__patch"];
         trace?: never;
     };
     "/dashboard/boards/{board_id}/columns": {
@@ -426,6 +429,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Task
+         * @description Move a task to the end of its own board's done column.
+         */
+        post: operations["complete_task_dashboard_tasks__task_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/today": {
         parameters: {
             query?: never;
@@ -441,6 +464,49 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/dashboard/todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Todos
+         * @description Open to-dos first (newest on top), then done ones (most recent first).
+         */
+        get: operations["list_todos_dashboard_todos_get"];
+        put?: never;
+        /** Create Todo */
+        post: operations["create_todo_dashboard_todos_post"];
+        /**
+         * Clear Done Todos
+         * @description Remove every finished to-do.
+         */
+        delete: operations["clear_done_todos_dashboard_todos_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/todos/{todo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Todo */
+        delete: operations["delete_todo_dashboard_todos__todo_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Todo */
+        patch: operations["update_todo_dashboard_todos__todo_id__patch"];
         trace?: never;
     };
     "/scripts": {
@@ -1031,6 +1097,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Color */
+            color: string;
             /** Position */
             position: number;
             /** Columns */
@@ -1040,6 +1108,11 @@ export interface components {
         BoardIn: {
             /** Name */
             name: string;
+            /**
+             * Color
+             * @default violet
+             */
+            color?: string;
         };
         /** BoardOut */
         BoardOut: {
@@ -1047,8 +1120,39 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Color */
+            color: string;
             /** Position */
             position: number;
+        };
+        /** BoardPatch */
+        BoardPatch: {
+            /** Name */
+            name?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Position */
+            position?: number | null;
+        };
+        /**
+         * BoardSummary
+         * @description A project tile: the board with its task counts.
+         */
+        BoardSummary: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Position */
+            position: number;
+            /** Open Tasks */
+            open_tasks: number;
+            /** Done Tasks */
+            done_tasks: number;
+            /** Overdue Tasks */
+            overdue_tasks: number;
         };
         /** CalEventIn */
         CalEventIn: {
@@ -1789,8 +1893,6 @@ export interface components {
             priority?: number;
             /** Due Date */
             due_date?: string | null;
-            /** Labels */
-            labels?: string[];
         };
         /** TaskMove */
         TaskMove: {
@@ -1815,8 +1917,6 @@ export interface components {
             priority: number;
             /** Due Date */
             due_date: string | null;
-            /** Labels */
-            labels: string[];
             /** Position */
             position: number;
             /** Completed At */
@@ -1837,8 +1937,6 @@ export interface components {
             priority?: number | null;
             /** Due Date */
             due_date?: string | null;
-            /** Labels */
-            labels?: string[] | null;
         };
         /** TestOut */
         TestOut: {
@@ -1866,6 +1964,8 @@ export interface components {
             date: string;
             /** Tasks */
             tasks: components["schemas"]["TodayTask"][];
+            /** Doing */
+            doing: components["schemas"]["TodayTask"][];
             /** Habits Due */
             habits_due: number;
             /** Habits Done */
@@ -1889,8 +1989,6 @@ export interface components {
             priority: number;
             /** Due Date */
             due_date: string | null;
-            /** Labels */
-            labels: string[];
             /** Position */
             position: number;
             /** Completed At */
@@ -1902,10 +2000,44 @@ export interface components {
             created_at: string;
             /** Board Id */
             board_id: number;
+            /** Board Name */
+            board_name: string;
+            /** Board Color */
+            board_color: string;
             /** Column Name */
             column_name: string;
             /** Overdue */
             overdue: boolean;
+        };
+        /** TodoIn */
+        TodoIn: {
+            /** Title */
+            title: string;
+        };
+        /** TodoOut */
+        TodoOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Done */
+            done: boolean;
+            /** Position */
+            position: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at: string | null;
+        };
+        /** TodoPatch */
+        TodoPatch: {
+            /** Title */
+            title?: string | null;
+            /** Done */
+            done?: boolean | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -2571,7 +2703,10 @@ export interface operations {
     };
     list_boards_dashboard_boards_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Client's local date */
+                today?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2584,7 +2719,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BoardOut"][];
+                    "application/json": components["schemas"]["BoardSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2682,7 +2826,7 @@ export interface operations {
             };
         };
     };
-    rename_board_dashboard_boards__board_id__patch: {
+    update_board_dashboard_boards__board_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -2693,7 +2837,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BoardIn"];
+                "application/json": components["schemas"]["BoardPatch"];
             };
         };
         responses: {
@@ -2948,6 +3092,37 @@ export interface operations {
             };
         };
     };
+    complete_task_dashboard_tasks__task_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     today_summary_dashboard_today_get: {
         parameters: {
             query?: {
@@ -2967,6 +3142,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodayOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_todos_dashboard_todos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoOut"][];
+                };
+            };
+        };
+    };
+    create_todo_dashboard_todos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_done_todos_dashboard_todos_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_todo_dashboard_todos__todo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                todo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_todo_dashboard_todos__todo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                todo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoOut"];
                 };
             };
             /** @description Validation Error */

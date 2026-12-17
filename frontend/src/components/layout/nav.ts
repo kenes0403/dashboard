@@ -19,7 +19,7 @@ export const NAV_GROUPS = [
       { to: "/calendar", label: "Calendar", icon: CalendarDays },
       { to: "/metrics", label: "Metrics", icon: Activity },
       { to: "/habits", label: "Habits", icon: CalendarCheck },
-      { to: "/tasks", label: "Tasks", icon: ListTodo },
+      { to: "/tasks", label: "Projects", icon: ListTodo },
       { to: "/productivity", label: "Productivity", icon: Timer },
     ],
   },

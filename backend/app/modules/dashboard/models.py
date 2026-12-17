@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -92,6 +93,7 @@ class Board(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
+    color: Mapped[str] = mapped_column(String(20), default="violet")  # palette token
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     columns: Mapped[list["BoardColumn"]] = relationship(
@@ -132,9 +134,24 @@ class Task(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     priority: Mapped[int] = mapped_column(SmallInteger, default=0)  # 0 none .. 3 high
     due_date: Mapped[date | None] = mapped_column(Date, index=True)
-    labels: Mapped[list[str]] = mapped_column(ARRAY(String(40)), default=list)
     # Fractional ordering in a column: a move is one UPDATE (services.position_between)
     position: Mapped[float] = mapped_column(Float, default=0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     column: Mapped[BoardColumn] = relationship(back_populates="tasks")
+
+
+class QuickTodo(Base):
+    """A one-line to-do outside any project board (the To-do widget)."""
+
+    __tablename__ = "quick_todos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[float] = mapped_column(Float, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

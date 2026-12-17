@@ -279,7 +279,7 @@ function KanbanColumn({
     <section
       aria-label={column.name}
       className={cn(
-        "flex max-h-[calc(100svh-14rem)] w-[min(19rem,82vw)] shrink-0 flex-col gap-2.5 rounded-2xl bg-muted/60 p-2.5 ring-1 ring-border/40 transition-[background-color,box-shadow] duration-200 md:w-auto md:max-w-[24rem] md:min-w-[15rem] md:flex-1",
+        "flex max-h-[calc(100svh-19rem)] w-[min(19rem,82vw)] shrink-0 flex-col gap-2.5 rounded-2xl bg-muted/60 p-2.5 ring-1 ring-border/40 transition-[background-color,box-shadow] duration-200 md:w-auto md:max-w-[24rem] md:min-w-[15rem] md:flex-1",
         isOver && "bg-accent/60 ring-primary/30",
       )}
     >

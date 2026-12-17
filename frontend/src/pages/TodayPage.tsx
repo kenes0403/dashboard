@@ -4,21 +4,19 @@ import { AlertCircle, ArrowRight, Check, Flame, Plus, Video } from "lucide-react
 import { useMemo, useState, type ReactNode } from "react";
 
 import { calColor, useCalendars, useEvents } from "@/api/calendar";
-import type { GEvent, Task } from "@/api/client";
+import type { GEvent, TodayTask } from "@/api/client";
 import {
-  useBoard,
-  useBoards,
+  useCompleteTask,
   useEntries,
   useHabits,
   useMetrics,
-  useMoveTask,
   useToday,
   useToggleCheck,
 } from "@/api/dashboard";
 import { EventDialog, type Draft } from "@/components/calendar/EventDialog";
 import { fmtRange } from "@/components/calendar/eventUtils";
 import { ColorDot } from "@/components/common";
-import { LabelChip } from "@/components/kanban/TaskCard";
+import { ProjectTag } from "@/components/kanban/ProjectTag";
 import { MetricQuickInput } from "@/components/metrics/MetricQuickInput";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -240,47 +238,19 @@ function Agenda({ onNew, onOpen }: { onNew: () => void; onOpen: (e: GEvent) => v
   );
 }
 
-function FocusTasks({ dueTasks }: { dueTasks: Task[] }) {
-  const boards = useBoards();
-  const board = useBoard(boards.data?.[0]?.id);
-  const move = useMoveTask();
-  const b = board.data;
-  const done = b?.columns.find((c) => c.is_done);
-  // "in progress": every non-done column after the first (backlog)
-  const doing =
-    b?.columns.filter((c, i) => i > 0 && !c.is_done).flatMap((c) => c.tasks ?? []) ?? [];
+function FocusTasks({ dueTasks, doing }: { dueTasks: TodayTask[]; doing: TodayTask[] }) {
+  const complete = useCompleteTask();
   const today = todayISO();
-  const seen = new Set<number>();
-  const rows = [...dueTasks, ...doing].filter((t) => !seen.has(t.id) && seen.add(t.id));
+  const rows = [...dueTasks, ...doing];
   const [finished, setFinished] = useState<Set<number>>(new Set());
-
-  const complete = (t: Task) => {
-    if (!b || !done) return;
+  const done = (t: TodayTask) => {
     setFinished((s) => new Set(s).add(t.id));
-    const list = [...(done.tasks ?? []), { ...t, column_id: done.id }];
-    move.mutate({
-      boardId: b.id,
-      taskId: t.id,
-      columnId: done.id,
-      afterTaskId: done.tasks?.at(-1)?.id ?? null,
-      beforeTaskId: null,
-      optimistic: {
-        ...b,
-        columns: b.columns.map((c) =>
-          c.id === done.id
-            ? { ...c, tasks: list }
-            : { ...c, tasks: (c.tasks ?? []).filter((x) => x.id !== t.id) },
-        ),
-      },
-    });
+    complete.mutate(t.id);
   };
-  const colName = (t: Task) => b?.columns.find((c) => c.id === t.column_id)?.name;
 
   return (
-    <Panel title="Focus" action={<More to="/tasks">Board</More>}>
-      {board.isPending ? (
-        <Skeleton className="h-24" />
-      ) : !rows.length ? (
+    <Panel title="Focus" action={<More to="/tasks">Projects</More>}>
+      {!rows.length ? (
         <p className="rounded-xl bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
           Nothing due and nothing in progress. Pick something from the backlog.
         </p>
@@ -299,8 +269,8 @@ function FocusTasks({ dueTasks }: { dueTasks: Task[] }) {
               >
                 <button
                   type="button"
-                  disabled={!done || isDone}
-                  onClick={() => complete(t)}
+                  disabled={isDone}
+                  onClick={() => done(t)}
                   aria-label="Mark as done"
                   className={cn(
                     "flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors",
@@ -314,9 +284,13 @@ function FocusTasks({ dueTasks }: { dueTasks: Task[] }) {
                 <span className={cn("min-w-0 flex-1 truncate text-sm", isDone && "line-through")}>
                   {t.title}
                 </span>
-                {t.labels.slice(0, 1).map((l) => (
-                  <LabelChip key={l} label={l} className="hidden sm:inline" />
-                ))}
+                <Link
+                  to="/tasks/$boardId"
+                  params={{ boardId: String(t.board_id) }}
+                  className="hidden shrink-0 sm:inline"
+                >
+                  <ProjectTag name={t.board_name} color={t.board_color} />
+                </Link>
                 {t.due_date ? (
                   <span
                     className={cn(
@@ -328,7 +302,7 @@ function FocusTasks({ dueTasks }: { dueTasks: Task[] }) {
                     {t.due_date === today ? "today" : fmtDay(t.due_date)}
                   </span>
                 ) : (
-                  <span className="shrink-0 text-xs text-muted-foreground">{colName(t)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{t.column_name}</span>
                 )}
               </li>
             );
@@ -531,7 +505,7 @@ export function TodayPage() {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Agenda onNew={newEvent} onOpen={(e) => setDraft({ mode: "edit", event: e })} />
         <div className="flex flex-col gap-5">
-          <FocusTasks dueTasks={s?.tasks ?? []} />
+          <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />
           <Habits />
           <Metrics />
         </div>

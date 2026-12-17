@@ -1,16 +1,179 @@
-import { Search, X } from "lucide-react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  AlertCircle,
+  ChevronLeft,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
-import type { Task } from "@/api/client";
-import { useBoard, useBoards } from "@/api/dashboard";
-import { PageHeader } from "@/components/common";
+import type { Project, Task } from "@/api/client";
+import { useBoard, useBoards, useDeleteBoard } from "@/api/dashboard";
+import { EmptyState, PageHeader } from "@/components/common";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { PRIORITIES } from "@/components/kanban/priorities";
-import { LabelChip } from "@/components/kanban/TaskCard";
+import { ProjectDialog } from "@/components/kanban/ProjectDialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { seriesVar } from "@/lib/colors";
 import { todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+
+function ProjectMenu({
+  project,
+  onEdit,
+  onDeleted,
+}: {
+  project: Project;
+  onEdit: () => void;
+  onDeleted?: () => void;
+}) {
+  const del = useDeleteBoard();
+  const total = project.open_tasks + project.done_tasks;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`${project.name} menu`}>
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onEdit}>
+          <Pencil /> Rename & colour
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            const what = total ? ` and its ${total} task${total === 1 ? "" : "s"}` : "";
+            if (confirm(`Delete project “${project.name}”${what}?`))
+              del.mutate(project.id, { onSuccess: onDeleted });
+          }}
+        >
+          <Trash2 /> Delete project
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ------------------------------------------------------------------ projects
+
+function ProjectTile({ p, onEdit }: { p: Project; onEdit: () => void }) {
+  const total = p.open_tasks + p.done_tasks;
+  const pct = total ? Math.round((p.done_tasks / total) * 100) : 0;
+  const c = seriesVar(p.color);
+  return (
+    <div className="group relative overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft transition hover:-translate-y-0.5 hover:shadow-md">
+      <div className="h-2" style={{ background: c }} />
+      <Link
+        to="/tasks/$boardId"
+        params={{ boardId: String(p.id) }}
+        className="grid gap-3 p-4 pr-12 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
+      >
+        <span className="truncate text-base font-semibold">{p.name}</span>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>
+            <span className="font-medium text-foreground tabular-nums">{p.open_tasks}</span> open
+          </span>
+          <span>
+            <span className="tabular-nums">{p.done_tasks}</span> done
+          </span>
+          {p.overdue_tasks > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-destructive">
+              <AlertCircle className="size-3" /> {p.overdue_tasks} overdue
+            </span>
+          )}
+        </span>
+        <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-label={`${pct}% done`}>
+          <span
+            className="block h-full rounded-full transition-all"
+            style={{ width: `${pct}%`, background: c }}
+          />
+        </span>
+      </Link>
+      <div className="absolute top-4 right-2 z-10">
+        <ProjectMenu project={p} onEdit={onEdit} />
+      </div>
+    </div>
+  );
+}
+
+export function ProjectsPage() {
+  const boards = useBoards();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Project | null>(null);
+  const list = boards.data ?? [];
+  const open = list.reduce((n, p) => n + p.open_tasks, 0);
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title="Projects"
+        description={
+          list.length
+            ? `${list.length} project${list.length === 1 ? "" : "s"} · ${open} open tasks`
+            : undefined
+        }
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus /> New project
+          </Button>
+        }
+      />
+      {boards.isPending ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-32 rounded-2xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {list.map((p) => (
+            <ProjectTile key={p.id} p={p} onEdit={() => setEditing(p)} />
+          ))}
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex min-h-32 items-center justify-center gap-2 rounded-2xl border border-dashed border-border text-sm text-muted-foreground transition hover:border-primary/40 hover:bg-muted/40 hover:text-foreground"
+          >
+            <Plus className="size-4" /> New project
+          </button>
+        </div>
+      )}
+      <ProjectDialog
+        key={`new-${creating}`}
+        open={creating}
+        onOpenChange={setCreating}
+        count={list.length}
+        onCreated={(id) => navigate({ to: "/tasks/$boardId", params: { boardId: String(id) } })}
+      />
+      {editing && (
+        <ProjectDialog
+          key={`edit-${editing.id}`}
+          open
+          project={editing}
+          onOpenChange={(v) => !v && setEditing(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ one board
 
 function Chip({
   on,
@@ -38,16 +201,18 @@ function Chip({
   );
 }
 
-export function TasksPage() {
+export function BoardPage() {
+  const { boardId } = useParams({ from: "/tasks/$boardId" });
+  const id = Number(boardId);
+  const navigate = useNavigate();
   const boards = useBoards();
-  const boardId = boards.data?.[0]?.id;
-  const board = useBoard(boardId);
+  const board = useBoard(id);
+  const project = boards.data?.find((b) => b.id === id);
+  const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
-  const [label, setLabel] = useState<string | null>(null);
   const [priority, setPriority] = useState<number | null>(null);
 
   const all = useMemo(() => board.data?.columns.flatMap((c) => c.tasks ?? []) ?? [], [board.data]);
-  const allLabels = [...new Set(all.flatMap((t) => t.labels))].sort();
   const doneIds = new Set(board.data?.columns.filter((c) => c.is_done).map((c) => c.id));
   const open = all.filter((t) => !doneIds.has(t.column_id));
   const today = todayISO();
@@ -55,38 +220,70 @@ export function TasksPage() {
 
   const q = query.trim().toLowerCase();
   const visible = (t: Task) =>
-    (!label || t.labels.includes(label)) &&
     (priority === null || t.priority === priority) &&
     (!q || t.title.toLowerCase().includes(q) || (t.description ?? "").toLowerCase().includes(q));
-  const filtering = !!(q || label || priority !== null);
+  const filtering = !!(q || priority !== null);
+
+  if (board.isError) {
+    return (
+      <EmptyState>
+        This project does not exist any more.{" "}
+        <Link to="/tasks" className="text-primary hover:underline">
+          All projects
+        </Link>
+      </EmptyState>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title={board.data?.name ?? "Tasks"}
-        description={
-          board.data ? (
+      <div className="flex flex-col gap-1">
+        <Link
+          to="/tasks"
+          className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-3.5" /> Projects
+        </Link>
+        <PageHeader
+          title={board.data?.name ?? project?.name ?? "Project"}
+          description={
+            board.data ? (
+              <span className="inline-flex items-center gap-2">
+                {project && (
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ background: seriesVar(project.color) }}
+                  />
+                )}
+                {open.length} open
+                {overdue > 0 && <span className="text-destructive">· {overdue} overdue</span>}
+                <span>· {all.length - open.length} done</span>
+              </span>
+            ) : undefined
+          }
+          actions={
             <>
-              {open.length} open
-              {overdue > 0 && <span className="text-destructive"> · {overdue} overdue</span>}
-              {" · "}
-              {all.length - open.length} done
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search tasks"
+                  aria-label="Search tasks"
+                  className="w-56 bg-card pl-9"
+                />
+              </div>
+              {project && (
+                <ProjectMenu
+                  project={project}
+                  onEdit={() => setEditing(true)}
+                  onDeleted={() => navigate({ to: "/tasks" })}
+                />
+              )}
             </>
-          ) : undefined
-        }
-        actions={
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search tasks"
-              aria-label="Search tasks"
-              className="w-56 bg-card pl-9"
-            />
-          </div>
-        }
-      />
+          }
+        />
+      </div>
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
         {[...PRIORITIES.slice(1)].reverse().map((p) => (
@@ -98,30 +295,12 @@ export function TasksPage() {
             {p.label}
           </Chip>
         ))}
-        {allLabels.length > 0 && <span className="mx-1 h-4 w-px bg-border" />}
-        {allLabels.map((l) => (
-          <button
-            key={l}
-            type="button"
-            aria-pressed={label === l}
-            onClick={() => setLabel(label === l ? null : l)}
-            className={cn(
-              "rounded-md transition",
-              label === l
-                ? "ring-2 ring-primary/50 ring-offset-1 ring-offset-background"
-                : "opacity-80 hover:opacity-100",
-            )}
-          >
-            <LabelChip label={l} className="block py-1" />
-          </button>
-        ))}
         {filtering && (
           <button
             type="button"
             className="ml-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => {
               setQuery("");
-              setLabel(null);
               setPriority(null);
             }}
           >
@@ -131,13 +310,16 @@ export function TasksPage() {
       </div>
 
       {board.data ? (
-        <KanbanBoard board={board.data} visible={visible} />
+        <KanbanBoard key={board.data.id} board={board.data} visible={visible} />
       ) : (
         <div className="flex gap-3">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-72 w-[19rem] shrink-0 rounded-2xl" />
           ))}
         </div>
+      )}
+      {editing && project && (
+        <ProjectDialog open project={project} onOpenChange={(v) => !v && setEditing(false)} />
       )}
     </div>
   );

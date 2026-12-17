@@ -24,12 +24,15 @@ from app.modules.dashboard.models import (
     HabitCheck,
     Metric,
     MetricEntry,
+    QuickTodo,
     Task,
 )
 from app.modules.dashboard.schemas import (
     BoardDetail,
     BoardIn,
     BoardOut,
+    BoardPatch,
+    BoardSummary,
     ColumnIn,
     ColumnOut,
     ColumnPatch,
@@ -48,6 +51,9 @@ from app.modules.dashboard.schemas import (
     TaskPatch,
     TodayOut,
     TodayTask,
+    TodoIn,
+    TodoOut,
+    TodoPatch,
 )
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -92,15 +98,6 @@ async def _owned_task(db: AsyncSession, task_id: int, user: User) -> Task:
 def _apply(obj: Any, patch: Any) -> None:
     for k, v in patch.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
-
-
-def _clean_labels(labels: list[str]) -> list[str]:
-    seen: dict[str, None] = {}
-    for label in labels:
-        label = label.strip()[:40]
-        if label:
-            seen.setdefault(label, None)
-    return list(seen)[:10]
 
 
 # =============================== Metrics ===============================
@@ -343,11 +340,11 @@ async def uncheck_habit(
 # =============================== Kanban ===============================
 
 
-async def _create_board(db: AsyncSession, user: User, name: str) -> Board:
+async def _create_board(db: AsyncSession, user: User, name: str, color: str = "violet") -> Board:
     pos = await db.scalar(
         select(func.coalesce(func.max(Board.position), -1) + 1).where(Board.user_id == user.id)
     )
-    board = Board(user_id=user.id, name=name, position=pos)
+    board = Board(user_id=user.id, name=name, color=color, position=pos)
     board.columns = [
         BoardColumn(name=n, is_done=done, position=(i + 1) * services.POSITION_STEP)
         for i, (n, done) in enumerate(DEFAULT_COLUMNS)
@@ -357,36 +354,65 @@ async def _create_board(db: AsyncSession, user: User, name: str) -> Board:
     return board
 
 
-@router.get("/boards", response_model=list[BoardOut])
+@router.get("/boards", response_model=list[BoardSummary])
 async def list_boards(
-    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
-) -> list[Board]:
+    today: date | None = Query(default=None, description="Client's local date"),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[BoardSummary]:
+    """Projects with their task counts (open / done / overdue)."""
     q = select(Board).where(Board.user_id == user.id).order_by(Board.position, Board.id)
     boards = list(await db.scalars(q))
     if not boards:  # first visit: give the user a ready-to-use board
         boards = [await _create_board(db, user, "Tasks")]
         await db.commit()
-    return boards
+    day = _today(today)
+    done_col = BoardColumn.is_done.is_(True)
+    open_col = BoardColumn.is_done.is_(False)
+    rows = await db.execute(
+        select(
+            BoardColumn.board_id,
+            func.count().filter(open_col),
+            func.count().filter(done_col),
+            func.count().filter(open_col, Task.due_date < day),
+        )
+        .select_from(Task)
+        .join(BoardColumn)
+        .where(BoardColumn.board_id.in_([b.id for b in boards]))
+        .group_by(BoardColumn.board_id)
+    )
+    counts = {bid: (o, d, od) for bid, o, d, od in rows}
+    return [
+        BoardSummary(
+            **BoardOut.model_validate(b).model_dump(),
+            open_tasks=counts.get(b.id, (0, 0, 0))[0],
+            done_tasks=counts.get(b.id, (0, 0, 0))[1],
+            overdue_tasks=counts.get(b.id, (0, 0, 0))[2],
+        )
+        for b in boards
+    ]
 
 
 @router.post("/boards", response_model=BoardOut, status_code=201)
 async def create_board(
     body: BoardIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
 ) -> Board:
-    board = await _create_board(db, user, body.name)
+    board = await _create_board(db, user, body.name, body.color)
     await db.commit()
     return board
 
 
 @router.patch("/boards/{board_id}", response_model=BoardOut)
-async def rename_board(
+async def update_board(
     board_id: int,
-    body: BoardIn,
+    body: BoardPatch,
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Board:
     board = await _owned(db, Board, board_id, user)
-    board.name = body.name
+    for k, v in body.model_dump(exclude_unset=True).items():
+        if v is not None:
+            setattr(board, k, v)
     await db.commit()
     return board
 
@@ -467,7 +493,6 @@ async def create_task(
     col = await _owned_column(db, body.column_id, user)
     last = await db.scalar(select(func.max(Task.position)).where(Task.column_id == col.id))
     data = body.model_dump()
-    data["labels"] = _clean_labels(data["labels"])
     task = Task(**data, position=services.position_between(last, None))
     if col.is_done:
         task.completed_at = datetime.now(UTC)
@@ -486,8 +511,6 @@ async def update_task(
 ) -> Task:
     task = await _owned_task(db, task_id, user)
     _apply(task, body)
-    if body.labels is not None:
-        task.labels = _clean_labels(body.labels)
     await db.commit()
     await db.refresh(task)
     return task
@@ -555,6 +578,32 @@ async def move_task(
     return task
 
 
+@router.post("/tasks/{task_id}/complete", response_model=TaskOut)
+async def complete_task(
+    task_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> Task:
+    """Move a task to the end of its own board's done column."""
+    task = await _owned_task(db, task_id, user)
+    col = await db.get(BoardColumn, task.column_id)
+    assert col is not None
+    done = await db.scalar(
+        select(BoardColumn)
+        .where(BoardColumn.board_id == col.board_id, BoardColumn.is_done.is_(True))
+        .order_by(BoardColumn.position)
+        .limit(1)
+    )
+    if done is None:
+        raise HTTPException(409, "This board has no done column")
+    if task.column_id != done.id:
+        last = await db.scalar(select(func.max(Task.position)).where(Task.column_id == done.id))
+        task.column_id = done.id
+        task.position = services.position_between(last, None) or (last or 0) + 1
+        task.completed_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(task)
+    return task
+
+
 @router.delete("/tasks/{task_id}", status_code=204)
 async def delete_task(
     task_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
@@ -576,26 +625,41 @@ async def today_summary(
     day = _today(today)
 
     rows = await db.execute(
-        select(Task, BoardColumn.board_id, BoardColumn.name)
-        .join(BoardColumn)
-        .join(Board)
-        .where(
-            Board.user_id == user.id,
-            BoardColumn.is_done.is_(False),
-            Task.due_date.is_not(None),
-            Task.due_date <= day,
-        )
-        .order_by(Task.due_date, Task.priority.desc(), Task.position)
+        select(Task, BoardColumn, Board)
+        .select_from(Task)
+        .join(BoardColumn, Task.column_id == BoardColumn.id)
+        .join(Board, BoardColumn.board_id == Board.id)
+        .where(Board.user_id == user.id, BoardColumn.is_done.is_(False))
+        .order_by(Task.due_date.nulls_last(), Task.priority.desc(), Task.position)
     )
-    tasks = [
-        TodayTask(
+    first_col = dict(
+        (
+            await db.execute(
+                select(BoardColumn.board_id, func.min(BoardColumn.position))
+                .join(Board)
+                .where(Board.user_id == user.id)
+                .group_by(BoardColumn.board_id)
+            )
+        ).all()
+    )
+
+    def today_task(t: Task, col: BoardColumn, board: Board) -> TodayTask:
+        return TodayTask(
             **TaskOut.model_validate(t).model_dump(),
-            board_id=board_id,
-            column_name=col_name,
+            board_id=board.id,
+            board_name=board.name,
+            board_color=board.color,
+            column_name=col.name,
             overdue=t.due_date is not None and t.due_date < day,
         )
-        for t, board_id, col_name in rows
-    ]
+
+    tasks: list[TodayTask] = []
+    doing: list[TodayTask] = []
+    for t, col, board in rows:
+        if t.due_date is not None and t.due_date <= day:
+            tasks.append(today_task(t, col, board))
+        elif col.position > first_col.get(board.id, col.position):
+            doing.append(today_task(t, col, board))
 
     habits = list(
         await db.scalars(select(Habit).where(Habit.user_id == user.id, Habit.archived.is_(False)))
@@ -620,8 +684,90 @@ async def today_summary(
     return TodayOut(
         date=day,
         tasks=tasks,
+        doing=doing,
         habits_due=len(due),
         habits_done=done or 0,
         metrics_total=metrics_total or 0,
         metrics_logged=metrics_logged or 0,
     )
+
+
+# =============================== Quick to-dos ===============================
+
+
+async def _owned_todo(db: AsyncSession, todo_id: int, user: User) -> QuickTodo:
+    t = await db.get(QuickTodo, todo_id)
+    if t is None or t.user_id != user.id:
+        raise HTTPException(404, "To-do not found")
+    return t
+
+
+@router.get("/todos", response_model=list[TodoOut])
+async def list_todos(
+    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> list[QuickTodo]:
+    """Open to-dos first (newest on top), then done ones (most recent first)."""
+    return list(
+        await db.scalars(
+            select(QuickTodo)
+            .where(QuickTodo.user_id == user.id)
+            .order_by(
+                QuickTodo.done,
+                QuickTodo.position.desc(),
+                QuickTodo.completed_at.desc().nulls_last(),
+            )
+        )
+    )
+
+
+@router.post("/todos", response_model=TodoOut, status_code=201)
+async def create_todo(
+    body: TodoIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> QuickTodo:
+    top = await db.scalar(
+        select(func.coalesce(func.max(QuickTodo.position), 0)).where(QuickTodo.user_id == user.id)
+    )
+    t = QuickTodo(user_id=user.id, title=body.title.strip(), position=(top or 0) + 1)
+    db.add(t)
+    await db.commit()
+    await db.refresh(t)
+    return t
+
+
+@router.patch("/todos/{todo_id}", response_model=TodoOut)
+async def update_todo(
+    todo_id: int,
+    body: TodoPatch,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> QuickTodo:
+    t = await _owned_todo(db, todo_id, user)
+    if body.title is not None:
+        t.title = body.title.strip()
+    if body.done is not None and body.done != t.done:
+        t.done = body.done
+        t.completed_at = datetime.now(UTC) if body.done else None
+    await db.commit()
+    await db.refresh(t)
+    return t
+
+
+@router.delete("/todos/{todo_id}", status_code=204)
+async def delete_todo(
+    todo_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> Response:
+    await db.delete(await _owned_todo(db, todo_id, user))
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/todos", status_code=204)
+async def clear_done_todos(
+    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> Response:
+    """Remove every finished to-do."""
+    await db.execute(
+        delete(QuickTodo).where(QuickTodo.user_id == user.id, QuickTodo.done.is_(True))
+    )
+    await db.commit()
+    return Response(status_code=204)

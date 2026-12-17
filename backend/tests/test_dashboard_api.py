@@ -157,19 +157,80 @@ async def test_move_renumbers_when_gap_exhausted(client):
     assert positions == sorted(positions) and len(set(positions)) == len(positions)
 
 
-async def test_task_patch_labels_and_delete(client):
+async def test_task_patch_and_delete(client):
     board = await _board(client)
     col = board["columns"][0]
     t = (await client.post("/dashboard/tasks", json={"column_id": col["id"], "title": "L"})).json()
     r = await client.patch(
         f"/dashboard/tasks/{t['id']}",
-        json={"labels": [" work ", "work", "", "home"], "priority": 3, "due_date": str(TODAY)},
+        json={"priority": 3, "due_date": str(TODAY)},
     )
     body = r.json()
-    assert body["labels"] == ["work", "home"] and body["priority"] == 3
+    assert body["priority"] == 3 and "labels" not in body
     r = await client.patch(f"/dashboard/tasks/{t['id']}", json={"due_date": None})
     assert r.json()["due_date"] is None
     assert (await client.delete(f"/dashboard/tasks/{t['id']}")).status_code == 204
+
+
+async def test_projects_boards_with_counts(client):
+    await _board(client)
+    r = await client.post("/dashboard/boards", json={"name": "Side project", "color": "orange"})
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["color"] == "orange"
+    detail = (await client.get(f"/dashboard/boards/{p['id']}")).json()
+    todo, done = detail["columns"][0], next(c for c in detail["columns"] if c["is_done"])
+    for title, col, due in [("a", todo, None), ("late", todo, "2020-01-01"), ("d", done, None)]:
+        await client.post(
+            "/dashboard/tasks", json={"column_id": col["id"], "title": title, "due_date": due}
+        )
+    tiles = {b["name"]: b for b in (await client.get("/dashboard/boards")).json()}
+    tile = tiles["Side project"]
+    assert (tile["open_tasks"], tile["done_tasks"], tile["overdue_tasks"]) == (2, 1, 1)
+
+    r = await client.patch(
+        f"/dashboard/boards/{p['id']}", json={"name": "Renamed", "color": "aqua"}
+    )
+    assert (r.json()["name"], r.json()["color"]) == ("Renamed", "aqua")
+
+    today = (await client.get("/dashboard/today", params={"today": str(TODAY)})).json()
+    late = next(t for t in today["tasks"] if t["title"] == "late")
+    assert (late["board_name"], late["board_color"]) == ("Renamed", "aqua")
+
+    # "doing" = middle columns of every project; complete moves to the task's own done column
+    mid = detail["columns"][1]
+    doing = (
+        await client.post("/dashboard/tasks", json={"column_id": mid["id"], "title": "wip"})
+    ).json()
+    today = (await client.get("/dashboard/today", params={"today": str(TODAY)})).json()
+    assert "wip" in [t["title"] for t in today["doing"]]
+    assert "wip" not in [t["title"] for t in today["tasks"]]
+    r = await client.post(f"/dashboard/tasks/{doing['id']}/complete")
+    assert r.json()["column_id"] == done["id"] and r.json()["completed_at"]
+
+    assert (await client.delete(f"/dashboard/boards/{p['id']}")).status_code == 204
+    assert "Renamed" not in {b["name"] for b in (await client.get("/dashboard/boards")).json()}
+
+
+async def test_quick_todos(client):
+    a = (await client.post("/dashboard/todos", json={"title": " Call bank "})).json()
+    b = (await client.post("/dashboard/todos", json={"title": "Buy milk"})).json()
+    assert a["title"] == "Call bank" and not a["done"]
+    titles = [t["title"] for t in (await client.get("/dashboard/todos")).json()]
+    assert titles[:2] == ["Buy milk", "Call bank"]  # newest first
+
+    r = await client.patch(f"/dashboard/todos/{b['id']}", json={"done": True})
+    assert r.json()["done"] and r.json()["completed_at"]
+    titles = [t["title"] for t in (await client.get("/dashboard/todos")).json()]
+    assert titles[-1] == "Buy milk"  # done ones go last
+
+    assert (await client.delete("/dashboard/todos")).status_code == 204  # clear done
+    left = (await client.get("/dashboard/todos")).json()
+    assert [t["id"] for t in left] == [a["id"]]
+    assert (await client.delete(f"/dashboard/todos/{a['id']}")).status_code == 204
+    assert (
+        await client.patch(f"/dashboard/todos/{a['id']}", json={"done": True})
+    ).status_code == 404
 
 
 async def test_column_delete_requires_empty(client):

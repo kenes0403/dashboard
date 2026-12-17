@@ -31,7 +31,6 @@ export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void 
   const [description, setDescription] = useState(task.description ?? "");
   const [priority, setPriority] = useState(task.priority);
   const [due, setDue] = useState(task.due_date ?? "");
-  const [labels, setLabels] = useState(task.labels.join(", "));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -43,10 +42,6 @@ export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void 
           description: description || null,
           priority,
           due_date: due || null,
-          labels: labels
-            .split(",")
-            .map((l) => l.trim())
-            .filter(Boolean),
         },
       },
       { onSuccess: onClose },
@@ -107,16 +102,6 @@ export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void 
               <Label htmlFor="t-due">Due</Label>
               <Input id="t-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
             </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="t-labels">Labels (comma-separated)</Label>
-            <Input
-              id="t-labels"
-              value={labels}
-              placeholder="work, home"
-              onChange={(e) => setLabels(e.target.value)}
-            />
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">

@@ -4,28 +4,13 @@ import { AlignLeft, CalendarDays, Check, Flag } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import type { Task } from "@/api/client";
-import { labelColor, seriesVar } from "@/lib/colors";
+import { seriesVar } from "@/lib/colors";
 import { fmtDay, todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 import { PRIORITIES } from "./priorities";
 
 const PRIORITY_COLOR = ["", "blue", "orange", "red"] as const;
-
-export function LabelChip({ label, className }: { label: string; className?: string }) {
-  const c = seriesVar(labelColor(label));
-  return (
-    <span
-      className={cn("rounded-md px-1.5 py-px text-[11px] font-medium", className)}
-      style={{
-        background: `color-mix(in oklab, ${c} 16%, transparent)`,
-        color: `color-mix(in oklab, ${c} 75%, var(--foreground))`,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
 
 export function TaskCardBody({
   task,
@@ -42,13 +27,6 @@ export function TaskCardBody({
   const pc = task.priority ? seriesVar(PRIORITY_COLOR[task.priority]) : undefined;
   return (
     <div className="flex flex-col gap-2">
-      {task.labels.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {task.labels.map((l) => (
-            <LabelChip key={l} label={l} />
-          ))}
-        </div>
-      )}
       <div className="flex items-start gap-2">
         {onComplete && (
           <button

@@ -119,7 +119,6 @@ class TaskIn(BaseModel):
     description: str | None = None
     priority: int = Field(default=0, ge=0, le=3)
     due_date: date | None = None
-    labels: list[str] = Field(default_factory=list)
 
 
 class TaskPatch(BaseModel):
@@ -127,7 +126,6 @@ class TaskPatch(BaseModel):
     description: str | None = None
     priority: int | None = Field(default=None, ge=0, le=3)
     due_date: date | None = None
-    labels: list[str] | None = None
 
 
 class TaskMove(BaseModel):
@@ -144,7 +142,6 @@ class TaskOut(ORM):
     description: str | None
     priority: int
     due_date: date | None
-    labels: list[str]
     position: float
     completed_at: datetime | None
     created_at: datetime
@@ -175,12 +172,28 @@ class ColumnOut(ORM):
 
 class BoardIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+    color: Color = Field(default="violet", max_length=20)
+
+
+class BoardPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    color: Color | None = Field(default=None, max_length=20)
+    position: int | None = None
 
 
 class BoardOut(ORM):
     id: int
     name: str
+    color: str
     position: int
+
+
+class BoardSummary(BoardOut):
+    """A project tile: the board with its task counts."""
+
+    open_tasks: int
+    done_tasks: int
+    overdue_tasks: int
 
 
 class BoardDetail(BoardOut):
@@ -192,14 +205,38 @@ class BoardDetail(BoardOut):
 
 class TodayTask(TaskOut):
     board_id: int
+    board_name: str
+    board_color: str
     column_name: str
     overdue: bool
 
 
 class TodayOut(BaseModel):
     date: date
-    tasks: list[TodayTask]
+    tasks: list[TodayTask]  # due today or overdue, every project
+    doing: list[TodayTask]  # in a middle column (not the first, not done), every project
     habits_due: int
     habits_done: int
     metrics_total: int
     metrics_logged: int
+
+
+# ---------- Quick to-dos ----------
+
+
+class TodoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+
+
+class TodoPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    done: bool | None = None
+
+
+class TodoOut(ORM):
+    id: int
+    title: str
+    done: bool
+    position: float
+    created_at: datetime
+    completed_at: datetime | None

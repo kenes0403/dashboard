@@ -23,10 +23,3 @@ export function seriesVar(token: string): string {
 
 /** Default colour for the n-th new item: next slot in fixed order. */
 export const nextColor = (count: number): ColorToken => PALETTE[count % PALETTE.length].token;
-
-/** Stable colour per label name. */
-export function labelColor(label: string): ColorToken {
-  let h = 0;
-  for (const ch of label) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length].token;
-}

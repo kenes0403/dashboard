@@ -9,7 +9,7 @@ import { MetricsPage } from "@/pages/MetricsPage";
 import { PrepPage } from "@/pages/PrepPage";
 import { ProductivityPage } from "@/pages/ProductivityPage";
 import { ScriptsPage } from "@/pages/ScriptsPage";
-import { TasksPage } from "@/pages/TasksPage";
+import { BoardPage, ProjectsPage } from "@/pages/TasksPage";
 import { TodayPage } from "@/pages/TodayPage";
 
 const rootRoute = createRootRoute({
@@ -35,7 +35,8 @@ const routeTree = rootRoute.addChildren([
   page("/calendar", CalendarPage),
   page("/metrics", MetricsPage),
   page("/habits", HabitsPage),
-  page("/tasks", TasksPage),
+  page("/tasks", ProjectsPage),
+  page("/tasks/$boardId", BoardPage),
   page("/productivity", ProductivityPage),
   page("/applications", ApplicationsPage),
   interviewsRoute,

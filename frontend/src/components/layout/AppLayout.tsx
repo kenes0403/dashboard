@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { TimerPill } from "@/components/productivity/Pomodoro";
 import { TimerProvider } from "@/components/productivity/TimerProvider";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
+import { ProjectDock } from "@/components/layout/ProjectDock";
+import { useDockHidden } from "@/lib/useDockHidden";
 import { LoginPage } from "@/pages/LoginPage";
 
 import { NAV_GROUPS } from "./nav";
@@ -51,6 +53,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 const WIDE_PAGES = new Set(["/tasks", "/calendar", "/interviews"]);
+const isWide = (path: string) => WIDE_PAGES.has(path) || path.startsWith("/tasks/");
 
 function Brand() {
   return (
@@ -79,7 +82,8 @@ export function AppLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   // boards use the whole screen width
   const pathname = useRouterState({ select: (st) => st.location.pathname });
-  const wide = WIDE_PAGES.has(pathname);
+  const wide = isWide(pathname);
+  const [dockHidden, setDockHidden] = useDockHidden();
 
   if (me.isPending) {
     return (
@@ -162,6 +166,7 @@ export function AppLayout() {
             className={cn(
               "mx-auto w-full flex-1 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-8 md:py-7",
               !wide && "max-w-6xl",
+              !dockHidden && "pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-24",
             )}
           >
             <div key={pathname} className="animate-fade-up">
@@ -170,6 +175,7 @@ export function AppLayout() {
           </main>
         </div>
       </div>
+      <ProjectDock hidden={dockHidden} onHide={setDockHidden} />
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
     </TimerProvider>
   );

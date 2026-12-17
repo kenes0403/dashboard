@@ -6,10 +6,13 @@ import {
   api,
   unwrap,
   type BoardDetail,
+  type BoardIn,
+  type BoardPatch,
   type HabitIn,
   type MetricIn,
   type Task,
   type TaskPatch,
+  type Todo,
 } from "./client";
 
 export const qk = {
@@ -163,10 +166,46 @@ export function useToggleCheck() {
 
 // ------------------------------ kanban ------------------------------
 
+/** Projects (boards) with open / done / overdue counts. */
 export function useBoards() {
+  const today = todayISO();
   return useQuery({
     queryKey: qk.boards,
-    queryFn: async () => unwrap(await api.GET("/dashboard/boards")),
+    queryFn: async () =>
+      unwrap(await api.GET("/dashboard/boards", { params: { query: { today } } })),
+  });
+}
+
+export function useCreateBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: BoardIn) => unwrap(await api.POST("/dashboard/boards", { body })),
+    onSuccess: () => invalidate(qc, "boards"),
+  });
+}
+
+export function useUpdateBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, patch }: { id: number; patch: BoardPatch }) =>
+      unwrap(
+        await api.PATCH("/dashboard/boards/{board_id}", {
+          params: { path: { board_id: id } },
+          body: patch,
+        }),
+      ),
+    onSuccess: () => invalidate(qc, "boards", "board", "today"),
+  });
+}
+
+export function useDeleteBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(
+        await api.DELETE("/dashboard/boards/{board_id}", { params: { path: { board_id: id } } }),
+      ),
+    onSuccess: () => invalidate(qc, "boards", "today"),
   });
 }
 
@@ -202,7 +241,6 @@ export function useCreateTask(boardId: number) {
           description: null,
           priority: 0,
           due_date: null,
-          labels: [],
           position: Number.MAX_SAFE_INTEGER,
           completed_at: null,
           created_at: now,
@@ -220,7 +258,10 @@ export function useCreateTask(boardId: number) {
       if (ctx?.previous) qc.setQueryData(qk.board(boardId), ctx.previous);
     },
     onSettled: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: qk.board(boardId) }), invalidate(qc, "today")]),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.board(boardId) }),
+        invalidate(qc, "today", "boards"),
+      ]),
   });
 }
 
@@ -234,7 +275,21 @@ export function useUpdateTask() {
           body: patch,
         }),
       ),
-    onSuccess: () => invalidate(qc, "board", "today"),
+    onSuccess: () => invalidate(qc, "board", "boards", "today"),
+  });
+}
+
+/** Move a task to its own board's done column (works from any page). */
+export function useCompleteTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(
+        await api.POST("/dashboard/tasks/{task_id}/complete", {
+          params: { path: { task_id: id } },
+        }),
+      ),
+    onSuccess: () => invalidate(qc, "board", "boards", "today"),
   });
 }
 
@@ -243,7 +298,7 @@ export function useDeleteTask() {
   return useMutation({
     mutationFn: async (id: number) =>
       unwrap(await api.DELETE("/dashboard/tasks/{task_id}", { params: { path: { task_id: id } } })),
-    onSuccess: () => invalidate(qc, "board", "today"),
+    onSuccess: () => invalidate(qc, "board", "boards", "today"),
   });
 }
 
@@ -285,7 +340,7 @@ export function useMoveTask() {
     onSettled: (_d, _e, a) =>
       Promise.all([
         qc.invalidateQueries({ queryKey: qk.board(a.boardId) }),
-        invalidate(qc, "today"),
+        invalidate(qc, "today", "boards"),
       ]),
   });
 }
@@ -343,5 +398,62 @@ export function useToday(today = todayISO()) {
     queryKey: qk.today(today),
     queryFn: async () =>
       unwrap(await api.GET("/dashboard/today", { params: { query: { today } } })),
+  });
+}
+
+// ------------------------------ quick to-dos ------------------------------
+
+const todosKey = ["dashboard", "todos"] as const;
+
+export function useTodos(enabled = true) {
+  return useQuery({
+    queryKey: todosKey,
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/dashboard/todos")),
+  });
+}
+
+export function useAddTodo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (title: string) =>
+      unwrap(await api.POST("/dashboard/todos", { body: { title } })),
+    onSuccess: (t) => qc.setQueryData<Todo[]>(todosKey, (old) => [t, ...(old ?? [])]),
+  });
+}
+
+export function useToggleTodo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, done }: { id: number; done: boolean }) =>
+      unwrap(
+        await api.PATCH("/dashboard/todos/{todo_id}", {
+          params: { path: { todo_id: id } },
+          body: { done },
+        }),
+      ),
+    onMutate: ({ id, done }) =>
+      qc.setQueryData<Todo[]>(todosKey, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, done } : t)),
+      ),
+    onSettled: () => qc.invalidateQueries({ queryKey: todosKey }),
+  });
+}
+
+export function useDeleteTodo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE("/dashboard/todos/{todo_id}", { params: { path: { todo_id: id } } })),
+    onMutate: (id) => qc.setQueryData<Todo[]>(todosKey, (old) => old?.filter((t) => t.id !== id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: todosKey }),
+  });
+}
+
+export function useClearDoneTodos() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => unwrap(await api.DELETE("/dashboard/todos")),
+    onSettled: () => qc.invalidateQueries({ queryKey: todosKey }),
   });
 }
