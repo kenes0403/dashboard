@@ -153,7 +153,8 @@ API отдаёт MCP-сервер (Streamable HTTP) по адресу `https://a
 - быстрые to-do: `list_todos`, `add_todo`, `set_todo_done`, `delete_todo`;
 - отклики: `list_applications`, `add_application`, `update_application`;
 - интервью: `list_interviews`, `get_interview`, `add_interview_round`;
-- календарь: `my_availability` (свободное время и текст для рекрутера).
+- календарь: `my_availability` (свободное время и текст для рекрутера);
+- напоминания на телефон: `list_reminders`, `add_reminder`, `delete_reminder`.
 
 Подключить claude.ai или телефон можно будет на этапе 2: для этого нужны публичный адрес (Tailscale Funnel) и OAuth.
 

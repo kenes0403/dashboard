@@ -157,3 +157,53 @@ async def test_calendar_reminder(client, pushes):
         await db.execute(delete(CalendarEvent).where(CalendarEvent.user_id == me["id"]))
         await db.commit()
     assert "Interview: Acme" in sent[-1]["payload"] and "in 8 min" in sent[-1]["payload"]
+
+
+async def test_custom_reminders(client, pushes):
+    from app.db import SessionLocal
+
+    sent, _ = pushes
+    await _reset(client)
+    await client.post("/push/subscribe", json=SUB)
+
+    bed = {"title": "Time for bed", "body": "Phone down", "at": "22:30"}
+    r = await client.post("/push/reminders", json=bed)
+    assert r.status_code == 201 and r.json()["days"] == [1, 2, 3, 4, 5, 6, 7]
+    bed_id = r.json()["id"]
+    weekdays = {"title": "Pick up", "at": "15:15", "days": [1, 2, 3, 4, 5]}
+    wk_id = (await client.post("/push/reminders", json=weekdays)).json()["id"]
+    once = {"title": "Call dentist", "at": "09:00", "on_date": "2026-11-19", "days": []}
+    once_id = (await client.post("/push/reminders", json=once)).json()["id"]
+    bad = {"title": "x", "at": "09:00", "days": []}
+    assert (await client.post("/push/reminders", json=bad)).status_code == 422
+    assert [x["title"] for x in (await client.get("/push/reminders")).json()] == [
+        "Call dentist",
+        "Pick up",
+        "Time for bed",
+    ]
+
+    def ct(y, mo, d, h, mi):  # CST = UTC-6
+        return datetime(y, mo, d, h, mi, tzinfo=UTC) + timedelta(hours=6)
+
+    async with SessionLocal() as db:
+        # Wed 2026-11-18 22:29: nothing yet; 22:31: bed fires once
+        assert await service.custom_reminders(db, ct(2026, 11, 18, 22, 29)) == 0
+        assert await service.custom_reminders(db, ct(2026, 11, 18, 22, 31)) == 1
+        assert "Time for bed" in sent[-1]["payload"]
+        assert await service.custom_reminders(db, ct(2026, 11, 18, 22, 32)) == 0
+        # too late (past the grace window) on Thursday: skipped
+        assert await service.custom_reminders(db, ct(2026, 11, 19, 22, 40)) == 0
+        # weekday-only: Saturday 15:15 nothing, Friday 15:15 yes
+        assert await service.custom_reminders(db, ct(2026, 11, 21, 15, 15)) == 0
+        assert await service.custom_reminders(db, ct(2026, 11, 20, 15, 16)) == 1
+        # one-off: fires on its date, then turns itself off
+        assert await service.custom_reminders(db, ct(2026, 11, 19, 9, 0)) == 1
+    one = next(x for x in (await client.get("/push/reminders")).json() if x["id"] == once_id)
+    assert one["enabled"] is False
+
+    off = {**bed, "enabled": False}
+    assert (await client.put(f"/push/reminders/{bed_id}", json=off)).json()["enabled"] is False
+    async with SessionLocal() as db:
+        assert await service.custom_reminders(db, ct(2026, 11, 22, 22, 30)) == 0
+    for rid in (bed_id, wk_id, once_id):
+        assert (await client.delete(f"/push/reminders/{rid}")).status_code == 204

@@ -3,7 +3,7 @@ import { toast } from "sonner";
 
 import { currentSubscription, subscribeDevice } from "@/lib/push";
 
-import { api, unwrap, type PushPrefs } from "./client";
+import { api, unwrap, type PushPrefs, type ReminderIn } from "./client";
 
 const pk = ["push"] as const;
 
@@ -64,5 +64,40 @@ export function useTestPush() {
   return useMutation({
     mutationFn: async () => unwrap(await api.POST("/push/test")),
     onSuccess: (r) => toast.success(`Sent to ${r.delivered} device(s)`),
+  });
+}
+
+// ------------------------------------------------------------------ own reminders
+
+const rk = [...pk, "reminders"] as const;
+
+export function useReminders() {
+  return useQuery({
+    queryKey: rk,
+    queryFn: async () => unwrap(await api.GET("/push/reminders")),
+  });
+}
+
+export function useSaveReminder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, body }: { id?: number; body: ReminderIn }) =>
+      unwrap(
+        id
+          ? await api.PUT("/push/reminders/{rid}", { params: { path: { rid: id } }, body })
+          : await api.POST("/push/reminders", { body }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rk }),
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useDeleteReminder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE("/push/reminders/{rid}", { params: { path: { rid: id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: rk }),
+    onError: (e) => toast.error(e.message),
   });
 }

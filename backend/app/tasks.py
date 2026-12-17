@@ -67,6 +67,17 @@ async def push_daily(timestamp: int | None = None) -> int:
         return n
 
 
+@task_app.periodic(cron="* * * * *", periodic_id="push_reminders")
+@task_app.task(name="push.reminders", queue="default", queueing_lock="push_reminders")
+async def push_reminders(timestamp: int | None = None) -> int:
+    """Every minute: the user's own reminders (e.g. "Time for bed")."""
+    from app.db import SessionLocal
+    from app.modules.push.service import custom_reminders
+
+    async with SessionLocal() as db:
+        return await custom_reminders(db)
+
+
 # ------------------------------------------------------------------ calendar
 
 

@@ -19,6 +19,7 @@ from app.modules.interviews.router import router as interviews_router
 from app.modules.mcp import server as mcp_server
 from app.modules.mcp.tokens import router as tokens_router
 from app.modules.prep.router import router as prep_router
+from app.modules.push.reminders import router as reminders_router
 from app.modules.push.router import router as push_router
 from app.modules.scripts.router import router as scripts_router
 from app.modules.system.router import router as system_router
@@ -57,6 +58,7 @@ for r in (
     prep_router,
     calendar_router,
     availability_router,
+    reminders_router,
     push_router,
     tokens_router,
 ):

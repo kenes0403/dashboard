@@ -8,7 +8,7 @@ interview briefs, done-column bookkeeping) are identical.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
 from fastapi import HTTPException
@@ -40,6 +40,7 @@ from app.modules.dashboard.schemas import (
 from app.modules.interviews import router as iv
 from app.modules.mcp.models import ApiToken
 from app.modules.mcp.tokens import hash_token
+from app.modules.push import reminders as rem
 
 USER_KEY = "lifeos.user_id"
 
@@ -51,7 +52,8 @@ mcp = MCPServer(
         "flat checklist for small errands. Applications is the job-application tracker; "
         "moving an application to interview/offer creates an interview card with an AI "
         "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
-        "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high."
+        "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
+        "notifications to the user's phone at a local time."
     ),
 )
 
@@ -272,6 +274,53 @@ async def delete_todo(ctx: Context, todo_id: int) -> str:
     """Delete a quick to-do."""
     async with _session(ctx) as (db, user):
         await dash.delete_todo(todo_id=todo_id, user=user, db=db)
+        return "deleted"
+
+
+# ------------------------------------------------------------------ phone reminders
+
+
+@mcp.tool()
+async def list_reminders(ctx: Context) -> list[dict[str, Any]]:
+    """Push reminders to the user's phone (e.g. "Time for bed" at 22:30 every day)."""
+    async with _session(ctx) as (db, user):
+        rows = await rem.list_reminders(user=user, db=db)
+        return [rem.ReminderOut.model_validate(r).model_dump(mode="json") for r in rows]
+
+
+@mcp.tool()
+async def add_reminder(
+    ctx: Context,
+    title: str,
+    at: str,
+    days: list[int] | None = None,
+    on_date: date | None = None,
+    body: str | None = None,
+) -> dict[str, Any]:
+    """Add a phone push reminder at local time `at` ("HH:MM", 24h). Weekly on `days`
+    (ISO 1=Mon … 7=Sun; default every day), or once on `on_date`."""
+    try:
+        hh, mm = (int(x) for x in at.strip().split(":")[:2])
+        when = time(hh, mm)
+    except ValueError as e:
+        raise ToolError("at must be HH:MM, e.g. 22:30") from e
+    async with _session(ctx) as (db, user):
+        payload = rem.ReminderIn(
+            title=title,
+            body=body,
+            at=when,
+            days=days if days is not None else (list(rem.EVERY_DAY) if on_date is None else []),
+            on_date=on_date,
+        )
+        r = await rem.create_reminder(body=payload, user=user, db=db)
+        return rem.ReminderOut.model_validate(r).model_dump(mode="json")
+
+
+@mcp.tool()
+async def delete_reminder(ctx: Context, reminder_id: int) -> str:
+    """Delete a phone reminder."""
+    async with _session(ctx) as (db, user):
+        await rem.delete_reminder(rid=reminder_id, user=user, db=db)
         return "deleted"
 
 

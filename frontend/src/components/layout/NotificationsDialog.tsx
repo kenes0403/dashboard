@@ -28,6 +28,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { isIOS, isStandalone, pushSupported } from "@/lib/push";
 
+import { RemindersSection } from "./RemindersSection";
+
 const TOGGLES: { key: keyof PushPrefs; label: string; hint: string }[] = [
   { key: "timer", label: "Focus timer", hint: "when a focus block or break ends" },
   { key: "calendar", label: "Calendar", hint: "before events start" },
@@ -57,7 +59,7 @@ export function NotificationsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90svh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Notifications</DialogTitle>
           <DialogDescription>
@@ -83,7 +85,7 @@ export function NotificationsDialog({
         ) : cfg.isPending || device.isPending ? (
           <Skeleton className="h-40" />
         ) : (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
               <div className="text-sm">
                 <div className="font-medium">
@@ -159,6 +161,7 @@ export function NotificationsDialog({
                 )}
               </div>
             )}
+            <RemindersSection />
           </div>
         )}
       </DialogContent>

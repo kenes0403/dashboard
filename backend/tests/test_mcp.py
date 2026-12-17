@@ -163,3 +163,19 @@ async def test_tool_availability(client):
         m = Mcp(client, token)
         out = await m.call("my_availability", start="2027-01-04", days=1)
         assert out["text"].splitlines()[1] == "• Mon, Jan 4: 8 AM–5 PM"
+
+
+async def test_tool_reminders(client):
+    from app.modules.mcp.server import session_manager_run
+
+    token = (await client.post("/tokens", json={"name": "rem"})).json()["token"]
+    async with session_manager_run():
+        m = Mcp(client, token)
+        r = await m.call("add_reminder", title="Time for bed", at="22:30")
+        assert r["at"] == "22:30:00" and r["days"] == [1, 2, 3, 4, 5, 6, 7]
+        once = await m.call("add_reminder", title="Dentist", at="9:00", on_date="2027-01-05")
+        assert once["on_date"] == "2027-01-05" and once["days"] == []
+        assert "HH:MM" in await m.error("add_reminder", title="x", at="late")
+        assert len(await m.call("list_reminders")) == 2
+        for x in (r, once):
+            await m.call("delete_reminder", reminder_id=x["id"])

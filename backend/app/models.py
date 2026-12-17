@@ -18,7 +18,7 @@ from app.modules.google.models import GoogleAccount
 from app.modules.interviews.models import CandidateProfile, InterviewProcess, InterviewRound
 from app.modules.mcp.models import ApiToken
 from app.modules.prep.models import PrepProgress
-from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscription
+from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscription, Reminder
 from app.modules.scripts.models import Script
 
 __all__ = [
@@ -26,6 +26,7 @@ __all__ = [
     "ApiToken",
     "AppSecret",
     "AvailabilityPrefs",
+    "Reminder",
     "Routine",
     "Base",
     "CalendarEvent",

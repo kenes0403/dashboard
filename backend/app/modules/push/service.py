@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.modules.google import client as google
-from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscription
+from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscription, Reminder
 
 log = logging.getLogger("app.push")
 
@@ -134,7 +134,14 @@ async def once(db: AsyncSession, key: str) -> bool:
 
 
 async def user_tz(db: AsyncSession, user_id: int) -> ZoneInfo:
-    return ZoneInfo(DEFAULT_TZ)  # single-user app in Austin
+    """The time zone saved with the calendar's working hours, else Austin's."""
+    from app.modules.calendar.models import AvailabilityPrefs
+
+    row = await db.get(AvailabilityPrefs, user_id)
+    try:
+        return ZoneInfo(row.timezone if row else DEFAULT_TZ)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo(DEFAULT_TZ)
 
 
 async def subscribed_users(db: AsyncSession) -> list[int]:
@@ -234,6 +241,36 @@ async def daily_reminders(db: AsyncSession, now: datetime | None = None) -> int:
                     url="/habits",
                     tag="habits",
                 )
+    return sent
+
+
+REMINDER_GRACE = timedelta(minutes=5)  # a late worker tick still delivers, once
+
+
+async def custom_reminders(db: AsyncSession, now: datetime | None = None) -> int:
+    """Every minute: the user's own reminders ("Time for bed") whose time has just come."""
+    now = now or datetime.now(UTC)
+    sent = 0
+    for uid in await subscribed_users(db):
+        local = now.astimezone(await user_tz(db, uid))
+        rows = await db.scalars(
+            select(Reminder).where(Reminder.user_id == uid, Reminder.enabled.is_(True))
+        )
+        for r in rows:
+            day = r.on_date or local.date()
+            if r.on_date is None and day.isoweekday() not in r.days:
+                continue
+            due = datetime.combine(day, r.at, local.tzinfo)
+            if not (due <= local < due + REMINDER_GRACE):
+                continue
+            if not await once(db, f"reminder:{r.id}:{day}"):
+                continue
+            if r.on_date is not None:
+                r.enabled = False  # one-off: done
+                await db.commit()
+            sent += await send(
+                db, uid, r.title, r.body or "", url="/", tag=f"reminder-{r.id}", ttl=1800
+            )
     return sent
 
 
