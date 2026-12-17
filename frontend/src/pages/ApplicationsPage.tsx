@@ -303,6 +303,13 @@ function Row({ a }: { a: Application }) {
 
 // ------------------------------------------------------------------ page
 
+type Period = "today" | "week" | "month";
+const PERIODS: Record<Period, { label: string; days: number }> = {
+  today: { label: "Today", days: 1 },
+  week: { label: "7 days", days: 7 },
+  month: { label: "30 days", days: 30 },
+};
+
 export function ApplicationsPage() {
   const list = useApplications();
   const importCsv = useImportApplications();
@@ -314,8 +321,12 @@ export function ApplicationsPage() {
   const all = useMemo(() => list.data ?? [], [list.data]);
   const live = all.filter((a) => !a.archived);
   const count = (s: AppStatus) => live.filter((a) => a.status === s).length;
-  const weekAgo = daysAgoISO(7);
-  const lastWeek = live.filter((a) => a.applied_on && a.applied_on > weekAgo).length;
+  const [period, setPeriod] = useState<Period>("today");
+  const today = todayISO();
+  const since = period === "today" ? today : daysAgoISO(PERIODS[period].days - 1);
+  const inPeriod = live.filter(
+    (a) => a.applied_on && a.applied_on >= since && a.applied_on <= today,
+  );
   const interviewing = count("interview") + count("offer");
   const answered = interviewing + count("rejected");
 
@@ -385,7 +396,32 @@ export function ApplicationsPage() {
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label="Applied" value={live.length} hint="not archived" />
-            <StatTile label="Last 7 days" value={lastWeek} />
+            <StatTile
+              label={
+                <span className="flex items-center gap-1">
+                  {(Object.keys(PERIODS) as Period[]).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPeriod(p)}
+                      aria-pressed={period === p}
+                      className={cn(
+                        "rounded-md px-1.5 py-0.5 transition-colors hover:text-foreground",
+                        period === p && "bg-muted font-medium text-foreground",
+                      )}
+                    >
+                      {PERIODS[p].label}
+                    </button>
+                  ))}
+                </span>
+              }
+              value={inPeriod.length}
+              hint={
+                period === "today"
+                  ? "applied today"
+                  : `applied in the last ${PERIODS[period].days} days`
+              }
+            />
             <StatTile label="Interviews" value={interviewing} hint="interview + offer" />
             <StatTile
               label="Response rate"

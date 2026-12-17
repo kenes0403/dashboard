@@ -76,7 +76,7 @@ export function StatTile({
   value,
   hint,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   hint?: ReactNode;
 }) {
