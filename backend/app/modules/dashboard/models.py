@@ -44,6 +44,10 @@ class Metric(TimestampMixin, Base):
     color: Mapped[str] = mapped_column(String(20), default="blue")
     position: Mapped[int] = mapped_column(Integer, default=0)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # a metric can drive a habit: logging a value that meets the target checks the habit
+    habit_id: Mapped[int | None] = mapped_column(
+        ForeignKey("habits.id", ondelete="SET NULL"), index=True
+    )
 
     entries: Mapped[list["MetricEntry"]] = relationship(
         back_populates="metric", cascade="all, delete-orphan", passive_deletes=True

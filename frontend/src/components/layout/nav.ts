@@ -1,14 +1,12 @@
 import {
-  Activity,
   Briefcase,
-  CalendarCheck,
   CalendarDays,
   ClipboardList,
+  Flame,
   GraduationCap,
   ListTodo,
   MessageSquareText,
   Sun,
-  Timer,
 } from "lucide-react";
 
 export const NAV_GROUPS = [
@@ -17,10 +15,8 @@ export const NAV_GROUPS = [
     items: [
       { to: "/", label: "Today", icon: Sun },
       { to: "/calendar", label: "Calendar", icon: CalendarDays },
-      { to: "/metrics", label: "Metrics", icon: Activity },
-      { to: "/habits", label: "Habits", icon: CalendarCheck },
+      { to: "/habits", label: "Habits & metrics", icon: Flame },
       { to: "/tasks", label: "Projects", icon: ListTodo },
-      { to: "/productivity", label: "Productivity", icon: Timer },
     ],
   },
   {

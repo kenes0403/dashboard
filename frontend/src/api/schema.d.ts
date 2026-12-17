@@ -267,6 +267,26 @@ export interface paths {
         patch: operations["update_habit_dashboard_habits__habit_id__patch"];
         trace?: never;
     };
+    "/dashboard/habits/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Habit Progress
+         * @description XP, level, perfect days and badges, computed from all check-ins.
+         */
+        get: operations["habit_progress_dashboard_habits_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/habits/checks": {
         parameters: {
             query?: never;
@@ -1247,6 +1267,23 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Badge */
+        Badge: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Earned */
+            earned: boolean;
+            /** Progress */
+            progress: number;
+            /** Goal */
+            goal: number;
+        };
         /** BoardDetail */
         BoardDetail: {
             /** Id */
@@ -1506,6 +1543,22 @@ export interface components {
             /** Note */
             note: string | null;
         };
+        /** EntrySaved */
+        EntrySaved: {
+            /** Metric Id */
+            metric_id: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Value */
+            value: number;
+            /** Note */
+            note: string | null;
+            /** Habit Checked */
+            habit_checked?: boolean | null;
+        };
         /** GoogleStatus */
         GoogleStatus: {
             /** Configured */
@@ -1590,6 +1643,44 @@ export interface components {
             /** Archived */
             archived?: boolean | null;
         };
+        /**
+         * HabitProgress
+         * @description Gamification summary for the habits page.
+         */
+        HabitProgress: {
+            /** Xp */
+            xp: number;
+            /** Level */
+            level: number;
+            /** Title */
+            title: string;
+            /** Level Floor */
+            level_floor: number;
+            /** Next Level */
+            next_level: number;
+            /** Xp Today */
+            xp_today: number;
+            /** Due Today */
+            due_today: number;
+            /** Done Today */
+            done_today: number;
+            /** Perfect Today */
+            perfect_today: boolean;
+            /** Perfect Streak */
+            perfect_streak: number;
+            /** Best Perfect Streak */
+            best_perfect_streak: number;
+            /** Perfect Days */
+            perfect_days: number;
+            /** Best Streak */
+            best_streak: number;
+            /** Total Checks */
+            total_checks: number;
+            /** Days */
+            days: components["schemas"]["ProgressDay"][];
+            /** Badges */
+            badges: components["schemas"]["Badge"][];
+        };
         /** ImportIn */
         ImportIn: {
             /** Csv */
@@ -1652,6 +1743,8 @@ export interface components {
              * @default blue
              */
             color?: string;
+            /** Habit Id */
+            habit_id?: number | null;
         };
         /**
          * MetricKind
@@ -1676,6 +1769,8 @@ export interface components {
             position: number;
             /** Archived */
             archived: boolean;
+            /** Habit Id */
+            habit_id: number | null;
         };
         /** MetricPatch */
         MetricPatch: {
@@ -1693,6 +1788,8 @@ export interface components {
             position?: number | null;
             /** Archived */
             archived?: boolean | null;
+            /** Habit Id */
+            habit_id?: number | null;
         };
         /** Prefs */
         Prefs: {
@@ -1891,6 +1988,18 @@ export interface components {
              * @default
              */
             background?: string;
+        };
+        /** ProgressDay */
+        ProgressDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Due */
+            due: number;
+            /** Done */
+            done: number;
         };
         /** PushConfig */
         PushConfig: {
@@ -2777,7 +2886,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EntryOut"];
+                    "application/json": components["schemas"]["EntrySaved"];
                 };
             };
             /** @description Validation Error */
@@ -2941,6 +3050,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HabitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    habit_progress_dashboard_habits_progress_get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitProgress"];
                 };
             };
             /** @description Validation Error */

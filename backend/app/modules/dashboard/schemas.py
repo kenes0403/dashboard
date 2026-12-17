@@ -21,6 +21,7 @@ class MetricIn(BaseModel):
     target: float | None = None
     target_direction: TargetDirection = TargetDirection.at_least
     color: Color = "blue"
+    habit_id: int | None = None  # logging a value that meets the target checks this habit
 
 
 class MetricPatch(BaseModel):
@@ -32,6 +33,7 @@ class MetricPatch(BaseModel):
     color: Color | None = None
     position: int | None = None
     archived: bool | None = None
+    habit_id: int | None = None
 
 
 class MetricOut(ORM):
@@ -44,6 +46,7 @@ class MetricOut(ORM):
     color: str
     position: int
     archived: bool
+    habit_id: int | None
 
 
 class EntryIn(BaseModel):
@@ -56,6 +59,11 @@ class EntryOut(ORM):
     date: date
     value: float
     note: str | None
+
+
+class EntrySaved(EntryOut):
+    # set when the metric drives a habit: whether that day's check is now on
+    habit_checked: bool | None = None
 
 
 # ---------- Habits ----------
@@ -103,6 +111,43 @@ class HabitOut(ORM):
     current_streak: int
     best_streak: int
     total_checks: int
+
+
+class Badge(BaseModel):
+    id: str
+    name: str
+    description: str
+    icon: str  # lucide icon name the UI maps
+    earned: bool
+    progress: int
+    goal: int
+
+
+class ProgressDay(BaseModel):
+    date: date
+    due: int
+    done: int
+
+
+class HabitProgress(BaseModel):
+    """Gamification summary for the habits page."""
+
+    xp: int
+    level: int
+    title: str
+    level_floor: int  # XP where this level started
+    next_level: int  # XP needed for the next level
+    xp_today: int
+    due_today: int
+    done_today: int
+    perfect_today: bool
+    perfect_streak: int  # consecutive perfect days
+    best_perfect_streak: int
+    perfect_days: int
+    best_streak: int  # longest single-habit streak
+    total_checks: int
+    days: list[ProgressDay]  # last 14 days, oldest first
+    badges: list[Badge]
 
 
 class HabitCheckOut(ORM):

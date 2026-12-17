@@ -98,11 +98,21 @@ export function useSetEntry() {
         );
       }
     },
-    onSuccess: () => invalidate(qc, "entries", "today"),
+    // a metric can drive a habit, so its check, streak and XP may move too
+    onSuccess: () => invalidate(qc, "entries", "today", "habits", "checks", "progress"),
   });
 }
 
 // ------------------------------ habits ------------------------------
+
+/** XP, level, perfect days and badges. */
+export function useHabitProgress(today = todayISO()) {
+  return useQuery({
+    queryKey: ["dashboard", "progress", today],
+    queryFn: async () =>
+      unwrap(await api.GET("/dashboard/habits/progress", { params: { query: { today } } })),
+  });
+}
 
 export function useHabits(today = todayISO()) {
   return useQuery({
@@ -134,7 +144,7 @@ export function useSaveHabit() {
           )
         : unwrap(await api.POST("/dashboard/habits", { params: { query }, body: data }));
     },
-    onSuccess: () => invalidate(qc, "habits", "today"),
+    onSuccess: () => invalidate(qc, "habits", "today", "progress"),
   });
 }
 
@@ -145,7 +155,7 @@ export function useDeleteHabit() {
       unwrap(
         await api.DELETE("/dashboard/habits/{habit_id}", { params: { path: { habit_id: id } } }),
       ),
-    onSuccess: () => invalidate(qc, "habits", "checks", "today"),
+    onSuccess: () => invalidate(qc, "habits", "checks", "today", "progress"),
   });
 }
 
@@ -160,7 +170,7 @@ export function useToggleCheck() {
           : await api.DELETE("/dashboard/habits/{habit_id}/checks/{day}", { params }),
       );
     },
-    onSuccess: () => invalidate(qc, "habits", "checks", "today"),
+    onSuccess: () => invalidate(qc, "habits", "checks", "today", "progress"),
   });
 }
 

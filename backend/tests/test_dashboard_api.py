@@ -75,6 +75,82 @@ async def test_habit_checks_and_streak(client):
     assert not mine["done_today"] and mine["current_streak"] == 2
 
 
+async def _only_habit(client, name: str) -> dict:
+    """Archive every other habit so progress counts just this one."""
+    for h in (await client.get("/dashboard/habits")).json():
+        await client.patch(f"/dashboard/habits/{h['id']}", json={"archived": True})
+    return (await client.post("/dashboard/habits", json={"name": name})).json()
+
+
+async def test_habit_progress(client):
+    h = await _only_habit(client, "Read")
+    day = date(2027, 3, 10)
+    for i in (2, 1, 0):
+        await client.put(f"/dashboard/habits/{h['id']}/checks/{day - timedelta(days=i)}")
+
+    p = (await client.get("/dashboard/habits/progress", params={"today": str(day)})).json()
+    assert p["due_today"] == 1
+    assert p["done_today"] == 1
+    assert p["perfect_today"] is True
+    assert p["best_streak"] == 3
+    assert p["total_checks"] == 3
+    # 10 + 12 + 14 for the streak, plus a perfect-day bonus each day
+    assert p["xp"] == 36 + 3 * 20
+    assert p["xp_today"] == 14 + 20
+    assert p["level"] == 1
+    assert p["next_level"] == 100
+    assert len(p["days"]) == 14
+    assert p["days"][-1] == {"date": str(day), "due": 1, "done": 1}
+    badges = {b["id"]: b for b in p["badges"]}
+    assert badges["streak_3"]["earned"] is True
+    assert badges["streak_7"]["earned"] is False
+    assert badges["streak_7"]["progress"] == 3
+    assert badges["perfect_1"]["earned"] is True
+
+
+async def test_metric_drives_habit(client):
+    h = await _only_habit(client, "Sleep 8h")
+    m = (
+        await client.post(
+            "/dashboard/metrics",
+            json={"name": "Sleep", "unit": "h", "target": 8, "habit_id": h["id"]},
+        )
+    ).json()
+    assert m["habit_id"] == h["id"]
+    url = f"/dashboard/metrics/{m['id']}/entries/{TODAY}"
+
+    async def checked() -> bool:
+        checks = (
+            await client.get(
+                "/dashboard/habits/checks", params={"start": str(TODAY), "end": str(TODAY)}
+            )
+        ).json()
+        return any(c["habit_id"] == h["id"] for c in checks)
+
+    r = await client.put(url, json={"value": 6.5})
+    assert r.json()["habit_checked"] is False
+    assert not await checked()
+    r = await client.put(url, json={"value": 8.2})
+    assert r.json()["habit_checked"] is True
+    assert await checked()
+    await client.delete(url)
+    assert not await checked()
+
+    # an "at most" target: done while under it
+    await client.patch(f"/dashboard/metrics/{m['id']}", json={"target_direction": "at_most"})
+    assert (await client.put(url, json={"value": 7})).json()["habit_checked"] is True
+
+    # a metric without a habit says nothing about one
+    plain = (await client.post("/dashboard/metrics", json={"name": "Weight"})).json()
+    r = await client.put(f"/dashboard/metrics/{plain['id']}/entries/{TODAY}", json={"value": 80})
+    assert r.json()["habit_checked"] is None
+
+
+async def test_metric_habit_must_exist(client):
+    r = await client.post("/dashboard/metrics", json={"name": "x", "habit_id": 999999})
+    assert r.status_code == 404
+
+
 async def test_habit_days_validation(client):
     r = await client.post("/dashboard/habits", json={"name": "x", "days_of_week": [0, 8]})
     assert r.status_code == 422

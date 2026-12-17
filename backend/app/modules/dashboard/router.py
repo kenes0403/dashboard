@@ -4,7 +4,7 @@ All endpoints are mounted under /dashboard and require the logged-in user (see m
 Dates are calendar days in the user's local time: the client passes `today`/dates explicitly.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -28,6 +28,7 @@ from app.modules.dashboard.models import (
     Task,
 )
 from app.modules.dashboard.schemas import (
+    Badge,
     BoardDetail,
     BoardIn,
     BoardOut,
@@ -38,13 +39,16 @@ from app.modules.dashboard.schemas import (
     ColumnPatch,
     EntryIn,
     EntryOut,
+    EntrySaved,
     HabitCheckOut,
     HabitIn,
     HabitOut,
     HabitPatch,
+    HabitProgress,
     MetricIn,
     MetricOut,
     MetricPatch,
+    ProgressDay,
     TaskIn,
     TaskMove,
     TaskOut,
@@ -119,6 +123,8 @@ async def list_metrics(
 async def create_metric(
     body: MetricIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
 ) -> Metric:
+    if body.habit_id is not None:
+        await _owned(db, Habit, body.habit_id, user)
     pos = await db.scalar(
         select(func.coalesce(func.max(Metric.position), -1) + 1).where(Metric.user_id == user.id)
     )
@@ -136,6 +142,8 @@ async def update_metric(
     db: AsyncSession = Depends(get_session),
 ) -> Metric:
     metric = await _owned(db, Metric, metric_id, user)
+    if body.habit_id is not None:
+        await _owned(db, Habit, body.habit_id, user)
     _apply(metric, body)
     await db.commit()
     return metric
@@ -166,15 +174,42 @@ async def list_entries(
     return list(await db.scalars(q))
 
 
-@router.put("/metrics/{metric_id}/entries/{day}", response_model=EntryOut)
+def meets_target(metric: Metric, value: float) -> bool:
+    """Does a logged value count as "done" for the habit the metric drives?"""
+    if metric.target is None:
+        return value > 0
+    if metric.target_direction == "at_most":
+        return value <= metric.target
+    return value >= metric.target
+
+
+async def _sync_habit(
+    db: AsyncSession, metric: Metric, day: date, value: float | None
+) -> bool | None:
+    """Check or uncheck the linked habit for that day; None when the metric drives none."""
+    if metric.habit_id is None:
+        return None
+    done = value is not None and meets_target(metric, value)
+    if done:
+        await db.execute(
+            insert(HabitCheck).values(habit_id=metric.habit_id, date=day).on_conflict_do_nothing()
+        )
+    else:
+        await db.execute(
+            delete(HabitCheck).where(HabitCheck.habit_id == metric.habit_id, HabitCheck.date == day)
+        )
+    return done
+
+
+@router.put("/metrics/{metric_id}/entries/{day}", response_model=EntrySaved)
 async def upsert_entry(
     metric_id: int,
     day: date,
     body: EntryIn,
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
-) -> MetricEntry:
-    await _owned(db, Metric, metric_id, user)
+) -> EntrySaved:
+    metric = await _owned(db, Metric, metric_id, user)
     stmt = (
         insert(MetricEntry)
         .values(metric_id=metric_id, date=day, value=body.value, note=body.note)
@@ -185,8 +220,11 @@ async def upsert_entry(
         .returning(MetricEntry)
     )
     entry = (await db.scalars(stmt)).one()
+    checked = await _sync_habit(db, metric, day, body.value)
     await db.commit()
-    return entry
+    out = EntrySaved.model_validate(entry)
+    out.habit_checked = checked
+    return out
 
 
 @router.delete("/metrics/{metric_id}/entries/{day}", status_code=204)
@@ -196,10 +234,11 @@ async def delete_entry(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    await _owned(db, Metric, metric_id, user)
+    metric = await _owned(db, Metric, metric_id, user)
     await db.execute(
         delete(MetricEntry).where(MetricEntry.metric_id == metric_id, MetricEntry.date == day)
     )
+    await _sync_habit(db, metric, day, None)
     await db.commit()
     return Response(status_code=204)
 
@@ -289,6 +328,99 @@ async def delete_habit(
     await db.delete(await _owned(db, Habit, habit_id, user))
     await db.commit()
     return Response(status_code=204)
+
+
+BADGES = [
+    # (id, name, description, icon, stat, goal)
+    ("streak_3", "Warm-up", "A 3-day streak on any habit", "flame", "best_streak", 3),
+    ("streak_7", "On fire", "A 7-day streak", "flame", "best_streak", 7),
+    ("streak_30", "Iron will", "A 30-day streak", "shield", "best_streak", 30),
+    ("streak_100", "Centurion", "A 100-day streak", "crown", "best_streak", 100),
+    ("perfect_1", "Perfect day", "Every habit due today, done", "star", "perfect_days", 1),
+    ("perfect_7", "Perfect week", "7 perfect days in a row", "sparkles", "best_perfect", 7),
+    ("checks_50", "Fifty", "50 check-ins", "check", "total_checks", 50),
+    ("checks_250", "Habit machine", "250 check-ins", "zap", "total_checks", 250),
+    ("level_5", "Disciplined", "Reach level 5", "trophy", "level", 5),
+]
+
+
+@router.get("/habits/progress", response_model=HabitProgress)
+async def habit_progress(
+    today: date | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> HabitProgress:
+    """XP, level, perfect days and badges, computed from all check-ins."""
+    day = _today(today)
+    habits = list(
+        await db.scalars(select(Habit).where(Habit.user_id == user.id, Habit.archived.is_(False)))
+    )
+    checks = await _checks_by_habit(db, [h.id for h in habits])
+    past = {h.id: {d for d in checks[h.id] if d <= day} for h in habits}
+
+    def born(h: Habit) -> date:
+        first = min(past[h.id], default=day)
+        return min(h.created_at.date(), first)
+
+    rows = [(past[h.id], h.days_of_week, born(h)) for h in habits]
+    start = min((b for _, _, b in rows), default=day)
+    perfect = set(services.perfect_days(rows, start, day))
+
+    def total_xp(upto: date) -> int:
+        xp = sum(
+            services.habit_xp({d for d in past[h.id] if d <= upto}, h.days_of_week) for h in habits
+        )
+        return xp + services.XP_PERFECT_DAY * len([d for d in perfect if d <= upto])
+
+    xp = total_xp(day)
+    xp_today = xp - total_xp(day - timedelta(days=1))
+    level = services.level_of(xp)
+    due_today = [h for h in habits if services.is_due(day, h.days_of_week)]
+    done_today = [h for h in due_today if day in past[h.id]]
+    best_streak = max((services.best_streak(past[h.id], h.days_of_week) for h in habits), default=0)
+    total_checks = sum(len(c) for c in past.values())
+
+    stats = {
+        "best_streak": best_streak,
+        "perfect_days": len(perfect),
+        "best_perfect": services.longest_run(perfect),
+        "total_checks": total_checks,
+        "level": level,
+    }
+    days = []
+    for i in range(13, -1, -1):
+        d = day - timedelta(days=i)
+        due = [c for c, dow, b in rows if b <= d and services.is_due(d, dow)]
+        days.append(ProgressDay(date=d, due=len(due), done=sum(d in c for c in due)))
+    return HabitProgress(
+        xp=xp,
+        level=level,
+        title=services.LEVEL_TITLES[min(level, len(services.LEVEL_TITLES)) - 1],
+        level_floor=services.level_floor(level),
+        next_level=services.level_floor(level + 1),
+        xp_today=xp_today,
+        due_today=len(due_today),
+        done_today=len(done_today),
+        perfect_today=day in perfect,
+        perfect_streak=services.run_ending(perfect, day),
+        best_perfect_streak=stats["best_perfect"],
+        perfect_days=len(perfect),
+        best_streak=best_streak,
+        total_checks=total_checks,
+        days=days,
+        badges=[
+            Badge(
+                id=bid,
+                name=name,
+                description=desc,
+                icon=icon,
+                earned=stats[stat] >= goal,
+                progress=min(stats[stat], goal),
+                goal=goal,
+            )
+            for bid, name, desc, icon, stat, goal in BADGES
+        ],
+    )
 
 
 @router.get("/habits/checks", response_model=list[HabitCheckOut])

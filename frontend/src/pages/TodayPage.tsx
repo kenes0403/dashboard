@@ -379,13 +379,13 @@ function Metrics() {
   const entries = useEntries(today, today);
   const valueOf = (id: number) => entries.data?.find((e) => e.metric_id === id)?.value ?? null;
   return (
-    <Panel title="Log today" action={<More to="/metrics">Charts</More>}>
+    <Panel title="Log today" action={<More to="/habits">Charts</More>}>
       {metrics.isPending ? (
         <Skeleton className="h-24" />
       ) : !metrics.data?.length ? (
         <p className="text-sm text-muted-foreground">
           No metrics yet.{" "}
-          <Link to="/metrics" className="text-primary hover:underline">
+          <Link to="/habits" className="text-primary hover:underline">
             Add one
           </Link>
         </p>

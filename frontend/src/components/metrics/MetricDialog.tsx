@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { Metric, MetricIn } from "@/api/client";
-import { useDeleteMetric, useSaveMetric } from "@/api/dashboard";
+import { useDeleteMetric, useHabits, useSaveMetric } from "@/api/dashboard";
 import { ColorPicker } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +32,7 @@ type Props = {
 export function MetricDialog({ open, onOpenChange, metric, defaultColor }: Props) {
   const save = useSaveMetric();
   const del = useDeleteMetric();
+  const habits = useHabits();
   const [form, setForm] = useState<MetricIn>(() =>
     metric
       ? {
@@ -41,6 +42,7 @@ export function MetricDialog({ open, onOpenChange, metric, defaultColor }: Props
           target: metric.target,
           target_direction: metric.target_direction,
           color: metric.color,
+          habit_id: metric.habit_id,
         }
       : {
           name: "",
@@ -49,6 +51,7 @@ export function MetricDialog({ open, onOpenChange, metric, defaultColor }: Props
           target: null,
           target_direction: "at_least",
           color: defaultColor,
+          habit_id: null,
         },
   );
   const set = <K extends keyof MetricIn>(k: K, v: MetricIn[K]) =>
@@ -143,6 +146,35 @@ export function MetricDialog({ open, onOpenChange, metric, defaultColor }: Props
               </div>
             </div>
           )}
+
+          <div className="grid gap-2">
+            <Label>Checks off habit</Label>
+            <Select
+              value={form.habit_id ? String(form.habit_id) : "none"}
+              onValueChange={(v) => set("habit_id", v === "none" ? null : Number(v))}
+            >
+              <SelectTrigger className="w-full" aria-label="Checks off habit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No habit</SelectItem>
+                {(habits.data ?? []).map((h) => (
+                  <SelectItem key={h.id} value={String(h.id)}>
+                    {h.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {form.habit_id ? (
+              <p className="text-xs text-muted-foreground">
+                {isBool
+                  ? "Logging “yes” checks the habit for that day."
+                  : form.target === null || form.target === undefined
+                    ? "Any value above 0 checks the habit for that day."
+                    : `A value ${form.target_direction === "at_most" ? "at most" : "at least"} ${form.target} checks the habit; missing it unchecks.`}
+              </p>
+            ) : null}
+          </div>
 
           <div className="grid gap-2">
             <Label>Color</Label>

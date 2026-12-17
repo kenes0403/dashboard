@@ -1,77 +1,39 @@
-import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus } from "lucide-react";
+import { format } from "date-fns";
+import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import type { Habit } from "@/api/client";
-import { useChecks, useHabits, useToggleCheck } from "@/api/dashboard";
+import type { Habit, Metric } from "@/api/client";
+import { useChecks, useEntries, useHabitProgress, useHabits, useMetrics } from "@/api/dashboard";
 import { ColorDot, EmptyState, PageHeader } from "@/components/common";
+import { Badges } from "@/components/habits/Badges";
 import { HabitDialog } from "@/components/habits/HabitDialog";
+import { ProgressHero } from "@/components/habits/ProgressHero";
+import { TodayHabits } from "@/components/habits/TodayHabits";
+import { WeekTable } from "@/components/habits/WeekTable";
 import { YearHeatmap } from "@/components/habits/YearHeatmap";
-import { habitStart } from "@/lib/habits";
+import { useAchievementToasts } from "@/components/habits/gamify";
+import { MetricsSection } from "@/components/metrics/MetricsSection";
+import { FocusNotes } from "@/components/productivity/FocusNotes";
+import { PomodoroWidget } from "@/components/productivity/Pomodoro";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { nextColor, seriesVar } from "@/lib/colors";
-import { addDays, format, startOfISOWeek } from "date-fns";
+import { nextColor } from "@/lib/colors";
+import { daysAgoISO, fromISO, todayISO } from "@/lib/dates";
+import { habitStart } from "@/lib/habits";
 
-import { dateRange, daysAgoISO, fmtDay, fromISO, iso, todayISO, WEEKDAYS_SHORT } from "@/lib/dates";
-import { cn } from "@/lib/utils";
-
-/** Mon..Sun toggles for the shown week; future days are locked. */
-function WeekCells({
-  habit,
-  week,
-  checks,
-  today,
-}: {
-  habit: Habit;
-  week: string[];
-  checks: Set<string>;
-  today: string;
-}) {
-  const toggle = useToggleCheck();
-  return (
-    <div className="flex gap-1">
-      {week.map((d) => {
-        const done = checks.has(d);
-        const dow = fromISO(d).getDay() || 7;
-        const scheduled = habit.days_of_week.includes(dow);
-        const future = d > today;
-        return (
-          <button
-            key={d}
-            type="button"
-            disabled={future}
-            aria-pressed={done}
-            aria-label={`${habit.name}, ${fmtDay(d)}`}
-            title={fmtDay(d)}
-            onClick={() => toggle.mutate({ habitId: habit.id, day: d, done: !done })}
-            className={cn(
-              "flex size-8 items-center justify-center rounded-md border text-white transition disabled:opacity-30",
-              d === today && "ring-2 ring-ring/50",
-              !done && (scheduled ? "bg-[var(--viz-empty)]" : "border-dashed bg-transparent"),
-            )}
-            style={
-              done ? { background: seriesVar(habit.color), borderColor: "transparent" } : undefined
-            }
-          >
-            {done && <Check className="size-4" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
+/** Habits, the metrics that drive them, XP and badges, with the focus timer on the side. */
 export function HabitsPage() {
   const today = todayISO();
   const yearStart = daysAgoISO(7 * 53);
-  // calendar week Mon..Sun; step back to fix a forgotten check
-  const [weekOffset, setWeekOffset] = useState(0);
-  const monday = addDays(startOfISOWeek(fromISO(today)), 7 * weekOffset);
-  const week = dateRange(iso(monday), iso(addDays(monday, 6)));
 
   const habits = useHabits(today);
   const checks = useChecks(yearStart, today);
+  const progress = useHabitProgress(today);
+  const metrics = useMetrics();
+  const todayEntries = useEntries(today, today);
+  useAchievementToasts(progress.data);
+
   const [editing, setEditing] = useState<Habit | "new" | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -84,14 +46,21 @@ export function HabitsPage() {
     return m;
   }, [checks.data]);
 
+  const drivers = useMemo(() => {
+    const m = new Map<number, Metric>();
+    for (const x of metrics.data ?? []) if (x.habit_id !== null) m.set(x.habit_id, x);
+    return m;
+  }, [metrics.data]);
+  const values = new Map((todayEntries.data ?? []).map((e) => [e.metric_id, e.value]));
+
   const list = habits.data ?? [];
   const focus = list.find((h) => h.id === selected) ?? list[0];
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Habits"
-        description="Check them off and keep the streak going."
+        title="Habits & metrics"
+        description="Keep streaks alive, earn XP and level up. Metrics can check habits off for you."
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus /> Habit
@@ -99,120 +68,35 @@ export function HabitsPage() {
         }
       />
 
-      {habits.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : !list.length ? (
-        <EmptyState>No habits yet. Add one, e.g. “Workout” on weekdays.</EmptyState>
-      ) : (
-        <>
-          <Card>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
-                <thead>
-                  <tr className="text-xs text-muted-foreground">
-                    <th className="pb-2 text-left font-normal">Habit</th>
-                    <th className="pb-2 font-normal">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-6"
-                          aria-label="Previous week"
-                          onClick={() => setWeekOffset(weekOffset - 1)}
-                        >
-                          <ChevronLeft />
-                        </Button>
-                        {week.map((d, i) => (
-                          <span
-                            key={d}
-                            className={cn(
-                              "w-8 text-center",
-                              d === today && "font-semibold text-foreground",
-                            )}
-                            title={fmtDay(d)}
-                          >
-                            {WEEKDAYS_SHORT[i]}
-                          </span>
-                        ))}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-6"
-                          aria-label="Next week"
-                          disabled={weekOffset >= 0}
-                          onClick={() => setWeekOffset(weekOffset + 1)}
-                        >
-                          <ChevronRight />
-                        </Button>
-                      </div>
-                      {weekOffset < 0 && (
-                        <button
-                          type="button"
-                          className="mt-1 text-xs underline"
-                          onClick={() => setWeekOffset(0)}
-                        >
-                          {fmtDay(week[0])} – {fmtDay(week[6])} · back to this week
-                        </button>
-                      )}
-                    </th>
-                    <th className="pb-2 text-right font-normal">Streak</th>
-                    <th className="pb-2 text-right font-normal">Best</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((h) => (
-                    <tr
-                      key={h.id}
-                      className={cn("border-t", focus?.id === h.id && "bg-muted/40")}
-                      onClick={() => setSelected(h.id)}
-                    >
-                      <td className="py-2 pr-3">
-                        <div className="flex items-center gap-2 font-medium">
-                          <ColorDot token={h.color} />
-                          {h.name}
-                        </div>
-                      </td>
-                      <td className="py-2">
-                        <div className="pl-7">
-                          <WeekCells
-                            habit={h}
-                            week={week}
-                            today={today}
-                            checks={byHabit.get(h.id) ?? new Set()}
-                          />
-                        </div>
-                      </td>
-                      <td className="py-2 text-right tabular-nums">
-                        <span className="inline-flex items-center gap-1">
-                          {h.current_streak > 0 && (
-                            <Flame className="size-3.5 text-muted-foreground" />
-                          )}
-                          {h.current_streak}
-                        </span>
-                      </td>
-                      <td className="py-2 text-right text-muted-foreground tabular-nums">
-                        {h.best_streak}
-                      </td>
-                      <td className="py-2 pl-2 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Edit ${h.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditing(h);
-                          }}
-                        >
-                          <Pencil />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          {progress.data ? (
+            <ProgressHero p={progress.data} />
+          ) : (
+            <Skeleton className="h-44 w-full" />
+          )}
+
+          {habits.isPending ? (
+            <Skeleton className="h-48 w-full" />
+          ) : !list.length ? (
+            <EmptyState>
+              No habits yet. Add one, e.g. “Workout” on weekdays, and start earning XP.
+            </EmptyState>
+          ) : (
+            <>
+              <TodayHabits habits={list} today={today} drivers={drivers} values={values} />
+              <WeekTable
+                habits={list}
+                byHabit={byHabit}
+                today={today}
+                focusId={focus?.id}
+                onSelect={setSelected}
+                onEdit={setEditing}
+              />
+            </>
+          )}
+
+          <MetricsSection today={today} habits={list} />
 
           {focus && (
             <Card>
@@ -223,7 +107,8 @@ export function HabitsPage() {
                   {format(fromISO(habitStart(focus, byHabit.get(focus.id))), "MMMM yyyy")}
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Total check-ins: {focus.total_checks}. Click a row above to pick another habit.
+                  Total check-ins: {focus.total_checks}, best streak {focus.best_streak}. Click a
+                  row in the week table to pick another habit.
                 </p>
               </CardHeader>
               <CardContent>
@@ -236,8 +121,14 @@ export function HabitsPage() {
               </CardContent>
             </Card>
           )}
-        </>
-      )}
+        </div>
+
+        <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          <PomodoroWidget />
+          {progress.data && <Badges badges={progress.data.badges} />}
+          <FocusNotes />
+        </aside>
+      </div>
 
       {editing && (
         <HabitDialog

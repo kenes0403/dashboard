@@ -10,9 +10,8 @@ import {
 import { Link } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -24,7 +23,7 @@ export function TimerPill() {
   if (!running && left >= total) return null;
   return (
     <Button asChild variant="ghost" size="sm" className="tabular-nums">
-      <Link to="/productivity">
+      <Link to="/habits" hash="focus">
         <TimerIcon /> {st.phase === "focus" ? "Focus" : "Break"} {fmt(left)}
         {!running && " (paused)"}
       </Link>
@@ -32,138 +31,120 @@ export function TimerPill() {
   );
 }
 
-export function Pomodoro() {
-  const { st, left, total, running, today, update, start, pause, reset, finish, choose } =
+/** The same timer as a small side widget: ring, block length and controls. */
+export function PomodoroWidget() {
+  const { st, left, total, running, today, start, pause, reset, finish, choose, update } =
     useTimer();
   const focusToday = today.reduce((s, x) => s + x.minutes, 0);
-
-  // progress ring
-  const R = 88;
+  const R = 40;
   const C = 2 * Math.PI * R;
   const frac = Math.min(1, Math.max(0, 1 - left / total));
+  const color = st.phase === "focus" ? "var(--series-violet)" : "var(--series-green)";
 
   return (
-    <Card>
-      <CardContent className="grid gap-6 md:grid-cols-[auto_1fr] md:items-center">
-        <div className="relative mx-auto size-52">
-          <svg viewBox="0 0 200 200" className="size-full -rotate-90">
-            <circle
-              cx="100"
-              cy="100"
-              r={R}
-              fill="none"
-              stroke="var(--viz-empty)"
-              strokeWidth="10"
-            />
-            <circle
-              cx="100"
-              cy="100"
-              r={R}
-              fill="none"
-              stroke={st.phase === "focus" ? "var(--series-violet)" : "var(--series-green)"}
-              strokeWidth="10"
-              strokeLinecap="round"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - frac)}
-              className="transition-[stroke-dashoffset] duration-300"
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-xs tracking-wide text-muted-foreground uppercase">
-              {st.phase === "focus" ? "Focus" : "Break"}
-            </span>
-            <span className="text-4xl font-semibold tabular-nums" aria-live="off">
-              {fmt(left)}
-            </span>
+    <Card id="focus" className="scroll-mt-20 gap-4">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <TimerIcon className="size-4" /> Focus
+        </CardTitle>
+        <CardAction className="text-sm text-muted-foreground tabular-nums">
+          {today.length} blocks · {Math.floor(focusToday / 60)}h {focusToday % 60}m
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <div className="flex items-center gap-4">
+          <div className="relative size-24 shrink-0">
+            <svg viewBox="0 0 100 100" className="size-full -rotate-90">
+              <circle cx="50" cy="50" r={R} fill="none" stroke="var(--viz-empty)" strokeWidth="8" />
+              <circle
+                cx="50"
+                cy="50"
+                r={R}
+                fill="none"
+                stroke={color}
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={C}
+                strokeDashoffset={C * (1 - frac)}
+                className="transition-[stroke-dashoffset] duration-300"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[10px] tracking-wide text-muted-foreground uppercase">
+                {st.phase === "focus" ? "Focus" : "Break"}
+              </span>
+              <span className="text-lg font-semibold tabular-nums">{fmt(left)}</span>
+            </div>
+            {running && (
+              <span
+                aria-hidden
+                className="absolute inset-0 animate-ping rounded-full opacity-10"
+                style={{ background: color }}
+              />
+            )}
           </div>
-        </div>
-
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label>Block length</Label>
+          <div className="grid min-w-0 flex-1 gap-2">
             <ToggleGroup
               type="single"
               variant="outline"
+              size="sm"
               value={String(st.preset)}
               onValueChange={(v) => v && choose(Number(v) as Preset)}
-              className="justify-start"
+              aria-label="Block length"
             >
               {(Object.keys(PRESETS) as unknown as Preset[]).map((p) => (
-                <ToggleGroupItem key={p} value={String(p)} className="px-4">
-                  {p} min
-                  <span className="text-xs text-muted-foreground">/ {PRESETS[p]}</span>
+                <ToggleGroupItem key={p} value={String(p)} className="px-2">
+                  {p}m
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="pomo-label">What's the outcome of this block?</Label>
-            <Input
-              id="pomo-label"
-              maxLength={120}
-              placeholder="e.g. apply to 3 jobs, finish the Kubernetes prep section"
-              value={st.label}
-              onChange={(e) => update({ label: e.target.value })}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {running ? (
-              <Button onClick={pause}>
-                <Pause /> Pause
+            <div className="flex gap-1">
+              {running ? (
+                <Button size="sm" onClick={pause}>
+                  <Pause /> Pause
+                </Button>
+              ) : (
+                <Button size="sm" onClick={start}>
+                  <Play /> {left < total ? "Resume" : "Start"}
+                </Button>
+              )}
+              <Button
+                size="icon"
+                variant="outline"
+                className="size-8"
+                onClick={finish}
+                aria-label={st.phase === "focus" ? "Finish block" : "Skip break"}
+              >
+                <SkipForward />
               </Button>
-            ) : (
-              <Button onClick={start}>
-                <Play />{" "}
-                {left < total ? "Resume" : st.phase === "focus" ? "Start focus" : "Start break"}
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                onClick={reset}
+                aria-label="Reset"
+              >
+                <RotateCcw />
               </Button>
-            )}
-            <Button variant="outline" onClick={finish} title="Finish this phase now">
-              <SkipForward /> {st.phase === "focus" ? "Done" : "Skip break"}
-            </Button>
-            <Button variant="ghost" onClick={reset}>
-              <RotateCcw /> Reset
-            </Button>
+            </div>
           </div>
-
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <Switch checked={st.autoBreak} onCheckedChange={(v) => update({ autoBreak: v })} />
-              Start breaks automatically
-            </label>
-            <label className="flex items-center gap-2">
-              <Switch checked={st.sound} onCheckedChange={(v) => update({ sound: v })} />
-              {st.sound ? <Bell className="size-4" /> : <BellOff className="size-4" />} Sound
-            </label>
-          </div>
-
-          <div className="border-t pt-3 text-sm">
-            <p>
-              Today: <b className="tabular-nums">{today.length}</b> blocks,{" "}
-              <b className="tabular-nums">
-                {Math.floor(focusToday / 60)}h {focusToday % 60}m
-              </b>{" "}
-              focused
-            </p>
-            {today.length > 0 && (
-              <ul className="mt-2 grid gap-1 text-muted-foreground">
-                {today.map((s) => (
-                  <li key={s.at} className="flex gap-2">
-                    <span className="tabular-nums">
-                      {new Date(s.at).toLocaleTimeString("en-US", {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                    <span>
-                      {s.minutes} min{s.label ? ` · ${s.label}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+        </div>
+        <Input
+          aria-label="Outcome of this block"
+          maxLength={120}
+          placeholder="Outcome of this block…"
+          value={st.label}
+          onChange={(e) => update({ label: e.target.value })}
+        />
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <Switch checked={st.autoBreak} onCheckedChange={(v) => update({ autoBreak: v })} />
+            Auto breaks
+          </label>
+          <label className="flex items-center gap-2">
+            <Switch checked={st.sound} onCheckedChange={(v) => update({ sound: v })} />
+            {st.sound ? <Bell className="size-4" /> : <BellOff className="size-4" />} Sound
+          </label>
         </div>
       </CardContent>
     </Card>
