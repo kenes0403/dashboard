@@ -884,6 +884,80 @@ export interface paths {
         patch: operations["update_event_calendar_events__event_id__patch"];
         trace?: never;
     };
+    "/calendar/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Availability
+         * @description Free time inside working hours, minus events and routines, plus ready-to-paste text.
+         */
+        get: operations["availability_calendar_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/availability/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Prefs */
+        get: operations["get_prefs_calendar_availability_prefs_get"];
+        /** Put Prefs */
+        put: operations["put_prefs_calendar_availability_prefs_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Routines */
+        get: operations["list_routines_calendar_routines_get"];
+        put?: never;
+        /** Create Routine */
+        post: operations["create_routine_calendar_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/routines/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Routine */
+        put: operations["update_routine_calendar_routines__rid__put"];
+        post?: never;
+        /** Delete Routine */
+        delete: operations["delete_routine_calendar_routines__rid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/config": {
         parameters: {
             query?: never;
@@ -1126,6 +1200,17 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** AvailabilityOut */
+        AvailabilityOut: {
+            /** Timezone */
+            timezone: string;
+            /** Tz Label */
+            tz_label: string;
+            /** Days */
+            days: components["schemas"]["DayFree"][];
+            /** Text */
+            text: string;
+        };
         /** BoardDetail */
         BoardDetail: {
             /** Id */
@@ -1338,6 +1423,16 @@ export interface components {
             wip_limit?: number | null;
             /** Position */
             position?: number | null;
+        };
+        /** DayFree */
+        DayFree: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Slots */
+            slots: components["schemas"]["Slot"][];
         };
         /** EchoIn */
         EchoIn: {
@@ -1591,6 +1686,38 @@ export interface components {
              */
             habits?: boolean;
         };
+        /** PrefsIO */
+        PrefsIO: {
+            /**
+             * Timezone
+             * @default America/Chicago
+             */
+            timezone?: string;
+            /**
+             * Work Start
+             * Format: time
+             * @default 08:00:00
+             */
+            work_start?: string;
+            /**
+             * Work End
+             * Format: time
+             * @default 17:00:00
+             */
+            work_end?: string;
+            /** Work Days */
+            work_days?: number[];
+            /**
+             * Min Slot Min
+             * @default 30
+             */
+            min_slot_min?: number;
+            /**
+             * Buffer Min
+             * @default 0
+             */
+            buffer_min?: number;
+        };
         /** ProcessIn */
         ProcessIn: {
             /** Company */
@@ -1835,6 +1962,52 @@ export interface components {
             /** Result */
             result?: ("pending" | "passed" | "failed" | "cancelled") | null;
         };
+        /** RoutineIn */
+        RoutineIn: {
+            /** Title */
+            title: string;
+            /** Days */
+            days: number[];
+            /**
+             * Start Time
+             * Format: time
+             */
+            start_time: string;
+            /**
+             * End Time
+             * Format: time
+             */
+            end_time: string;
+            /**
+             * Color
+             * @default orange
+             */
+            color?: string;
+        };
+        /** RoutineOut */
+        RoutineOut: {
+            /** Title */
+            title: string;
+            /** Days */
+            days: number[];
+            /**
+             * Start Time
+             * Format: time
+             */
+            start_time: string;
+            /**
+             * End Time
+             * Format: time
+             */
+            end_time: string;
+            /**
+             * Color
+             * @default orange
+             */
+            color?: string;
+            /** Id */
+            id: number;
+        };
         /** ScriptIn */
         ScriptIn: {
             /**
@@ -1881,6 +2054,19 @@ export interface components {
         SelectionIn: {
             /** Ids */
             ids: string[];
+        };
+        /** Slot */
+        Slot: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
         };
         /** Source */
         Source: {
@@ -4298,6 +4484,209 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CalEventOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    availability_calendar_availability_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                tz?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_prefs_calendar_availability_prefs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefsIO"];
+                };
+            };
+        };
+    };
+    put_prefs_calendar_availability_prefs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrefsIO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefsIO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_routines_calendar_routines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"][];
+                };
+            };
+        };
+    };
+    create_routine_calendar_routines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_routine_calendar_routines__rid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_routine_calendar_routines__rid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

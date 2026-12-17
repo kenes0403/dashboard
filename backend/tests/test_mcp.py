@@ -153,3 +153,13 @@ async def test_tools_projects_todos_applications(client):
         await db.execute(delete(Application))
         await db.execute(delete(InterviewProcess))
         await db.commit()
+
+
+async def test_tool_availability(client):
+    from app.modules.mcp.server import session_manager_run
+
+    token = (await client.post("/tokens", json={"name": "avail"})).json()["token"]
+    async with session_manager_run():
+        m = Mcp(client, token)
+        out = await m.call("my_availability", start="2027-01-04", days=1)
+        assert out["text"].splitlines()[1] == "• Mon, Jan 4: 8 AM–5 PM"

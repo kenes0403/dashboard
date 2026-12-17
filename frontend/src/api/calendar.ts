@@ -3,7 +3,15 @@ import { toast } from "sonner";
 
 import { seriesVar } from "@/lib/colors";
 
-import { api, unwrap, type GEvent, type GEventIn, type GEventPatch } from "./client";
+import {
+  api,
+  unwrap,
+  type AvailabilityPrefs,
+  type GEvent,
+  type GEventIn,
+  type GEventPatch,
+  type RoutineIn,
+} from "./client";
 
 const ck = {
   cals: ["calendar", "cals"] as const,
@@ -92,6 +100,7 @@ const settle = (qc: QueryClient) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: ck.events }),
     qc.invalidateQueries({ queryKey: ck.sync }),
+    qc.invalidateQueries({ queryKey: ["calendar", "availability"] }),
   ]);
 
 export function useCreateEvent() {
@@ -139,5 +148,91 @@ export function useDeleteEvent() {
     onMutate: (id) => patchCached(qc, (list) => list.filter((e) => e.id !== id)),
     onError: (_e, _v, snap) => restore(qc, snap),
     onSettled: () => settle(qc),
+  });
+}
+
+// ------------------------------------------------------------------ availability & routines
+
+const ak = {
+  prefs: ["calendar", "prefs"] as const,
+  routines: ["calendar", "routines"] as const,
+  free: ["calendar", "availability"] as const,
+};
+
+/** The device's IANA time zone, e.g. "America/Chicago". */
+export const deviceTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export function useAvailabilityPrefs() {
+  return useQuery({
+    queryKey: ak.prefs,
+    queryFn: async () => unwrap(await api.GET("/calendar/availability/prefs")),
+  });
+}
+
+export function useSaveAvailabilityPrefs() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: AvailabilityPrefs) =>
+      unwrap(await api.PUT("/calendar/availability/prefs", { body })),
+    onSuccess: (p) => {
+      qc.setQueryData(ak.prefs, p);
+      return qc.invalidateQueries({ queryKey: ak.free });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+/** Free time between two dates (YYYY-MM-DD, inclusive), with ready-to-paste text. */
+export function useAvailability(start: string, end: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...ak.free, start, end],
+    enabled,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/calendar/availability", {
+          params: { query: { start, end, tz: deviceTz() } },
+        }),
+      ),
+  });
+}
+
+export function useRoutines() {
+  return useQuery({
+    queryKey: ak.routines,
+    queryFn: async () => unwrap(await api.GET("/calendar/routines")),
+  });
+}
+
+export function useSaveRoutine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, body }: { id?: number; body: RoutineIn }) =>
+      unwrap(
+        id
+          ? await api.PUT("/calendar/routines/{rid}", { params: { path: { rid: id } }, body })
+          : await api.POST("/calendar/routines", { body }),
+      ),
+    onSuccess: (_r, v) => {
+      toast.success(v.id ? "Routine saved" : "Routine added");
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ak.routines }),
+        qc.invalidateQueries({ queryKey: ak.free }),
+      ]);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useDeleteRoutine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE("/calendar/routines/{rid}", { params: { path: { rid: id } } })),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ak.routines }),
+        qc.invalidateQueries({ queryKey: ak.free }),
+      ]),
+    onError: (e) => toast.error(e.message),
   });
 }

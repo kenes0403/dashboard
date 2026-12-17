@@ -11,6 +11,7 @@ from app.auth.router import router as auth_router
 from app.config import settings
 from app.db import engine
 from app.modules.applications.router import router as applications_router
+from app.modules.calendar.availability import router as availability_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.google.router import router as google_router
@@ -55,6 +56,7 @@ for r in (
     interviews_router,
     prep_router,
     calendar_router,
+    availability_router,
     push_router,
     tokens_router,
 ):

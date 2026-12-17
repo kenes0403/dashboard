@@ -18,8 +18,7 @@ import {
   type Segment,
 } from "./eventUtils";
 
-const HOUR = 52; // px per hour
-const PX = HOUR / 60; // px per minute
+const MIN_HOUR = 28; // px per hour below which the grid scrolls instead of shrinking
 const DAY_MIN = 24 * 60;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -51,6 +50,8 @@ function dragged(d: Extract<Drag, { ev: GEvent }>): { start: Date; end: Date } {
 
 function EventBlock({
   seg,
+  px,
+  off,
   active,
   past,
   canResize,
@@ -58,6 +59,8 @@ function EventBlock({
   onTap,
 }: {
   seg: Segment;
+  px: number;
+  off: number;
   active: boolean;
   past: boolean;
   canResize: boolean;
@@ -66,7 +69,8 @@ function EventBlock({
 }) {
   const { ev, startMin, endMin, col, cols } = seg;
   const c = calColor(ev.color);
-  const height = Math.max((endMin - startMin) * PX - 2, 18);
+  const routine = ev.calendar_id === "routine";
+  const height = Math.max((endMin - startMin) * px - 2, 16);
   const s = parseISO(ev.start);
   const en = parseISO(ev.end);
   return (
@@ -84,17 +88,20 @@ function EventBlock({
         past && !active && "opacity-60",
       )}
       style={{
-        top: startMin * PX + 1,
+        top: (startMin - off) * px + 1,
         height,
         left: `calc(${(col / cols) * 100}% + 2px)`,
         width: `calc(${100 / cols}% - 4px)`,
-        background: `color-mix(in oklab, ${c} 18%, var(--card))`,
+        background: routine
+          ? `repeating-linear-gradient(135deg, color-mix(in oklab, ${c} 16%, var(--card)) 0 6px, color-mix(in oklab, ${c} 8%, var(--card)) 6px 12px)`
+          : `color-mix(in oklab, ${c} 18%, var(--card))`,
         borderLeftColor: c,
+        borderLeftStyle: routine ? "dashed" : "solid",
       }}
     >
       <div className="flex items-start gap-1">
         <span
-          className={cn("min-w-0 flex-1 font-medium", height < 34 ? "truncate" : "line-clamp-3")}
+          className={cn("min-w-0 flex-1 font-medium", height < 30 ? "truncate" : "line-clamp-3")}
         >
           {ev.title}
         </span>
@@ -102,7 +109,7 @@ function EventBlock({
           <CloudUpload className="mt-px size-3 shrink-0 opacity-60" aria-label="Syncing" />
         )}
       </div>
-      {height >= 34 && (
+      {height >= 30 && (
         <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
           {fmtRange(s, en)}
         </div>
@@ -125,9 +132,15 @@ export function TimeGrid({
   onOpen,
   onMove,
   onDayClick,
+  hours,
+  work,
 }: {
   days: Date[];
   events: GEvent[];
+  /** visible hours [from, to); the grid stretches them to fill its height */
+  hours: [number, number];
+  /** working hours (minutes from midnight) and ISO weekdays; the rest is shaded */
+  work?: { start: number; end: number; days: number[] };
   onCreate: (start: Date, end: Date, allDay: boolean) => void;
   onOpen: (e: GEvent) => void;
   onMove: (e: GEvent, start: Date, end: Date) => void;
@@ -143,20 +156,37 @@ export function TimeGrid({
     setDragState(d);
   };
   const now = useNow();
+  const [h0, h1] = hours;
+  const off = h0 * 60; // minute at the top of the grid
+  const top = h1 * 60; // minute at the bottom
 
-  // open at the working part of the day
+  // stretch the visible hours to the available height (scroll only below MIN_HOUR)
+  const [hourPx, setHourPx] = useState(48);
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    const fit = () => setHourPx(Math.max(MIN_HOUR, el.clientHeight / (h1 - h0)));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [h0, h1]);
+  const PX = hourPx / 60;
+
+  // when it has to scroll, start near the current time
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollHeight <= el.clientHeight) return;
     const h = new Date().getHours();
-    el.scrollTop = clamp((h >= 7 && h <= 20 ? h - 1.5 : 7) * HOUR, 0, el.scrollHeight);
-  }, []);
+    el.scrollTop = clamp((h - 1.5 - h0) * hourPx, 0, el.scrollHeight);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h0, h1]);
 
   const point = (e: PointerEvent) => {
     const r = colsRef.current!.getBoundingClientRect();
     return {
       day: clamp(Math.floor(((e.clientX - r.left) / r.width) * days.length), 0, days.length - 1),
-      min: clamp((e.clientY - r.top) / PX, 0, DAY_MIN),
+      min: clamp(off + (e.clientY - r.top) / PX, off, top),
     };
   };
 
@@ -207,7 +237,7 @@ export function TimeGrid({
       const a = Math.min(d.anchor, d.cur);
       const b = d.moved ? Math.max(d.anchor, d.cur) + SNAP_MIN : a + 60;
       const day = days[d.day];
-      onCreate(minutesToDate(day, a), minutesToDate(day, Math.min(b, DAY_MIN)), false);
+      onCreate(minutesToDate(day, a), minutesToDate(day, Math.min(b, top, DAY_MIN)), false);
       return;
     }
     if (!d.moved) return onOpen(d.ev);
@@ -231,10 +261,14 @@ export function TimeGrid({
   const hasAllDay = allDay.some((l) => l.length > 0);
 
   return (
-    <div className="flex h-[calc(100svh-11.5rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft">
+    <div className="flex h-full min-h-[320px] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft">
       {/* day headers + all-day row */}
       <div className="[scrollbar-gutter:stable] overflow-y-hidden border-b border-border/70">
-        <div className="grid" style={{ gridTemplateColumns: cols }}>
+        {/* one day: the page title already names it */}
+        <div
+          className={cn("grid", days.length === 1 && "hidden")}
+          style={{ gridTemplateColumns: cols }}
+        >
           <div />
           {days.map((d) => {
             const today = isSameDay(d, now);
@@ -266,7 +300,11 @@ export function TimeGrid({
           })}
         </div>
         <div
-          className={cn("grid border-t border-border/50", !hasAllDay && "min-h-7")}
+          className={cn(
+            "grid border-border/50",
+            days.length > 1 && "border-t",
+            !hasAllDay && "max-md:hidden md:min-h-7",
+          )}
           style={{ gridTemplateColumns: cols }}
         >
           <div className="flex items-start justify-end pt-1.5 pr-2 text-[10px] text-muted-foreground uppercase">
@@ -298,13 +336,13 @@ export function TimeGrid({
 
       {/* hours */}
       <div ref={scrollRef} className="relative flex-1 [scrollbar-gutter:stable] overflow-y-auto">
-        <div className="grid" style={{ gridTemplateColumns: cols, height: 24 * HOUR }}>
+        <div className="grid" style={{ gridTemplateColumns: cols, height: (h1 - h0) * hourPx }}>
           <div className="relative">
-            {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
+            {Array.from({ length: h1 - h0 - 1 }, (_, i) => h0 + i + 1).map((h) => (
               <span
                 key={h}
                 className="absolute right-2 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums"
-                style={{ top: h * HOUR }}
+                style={{ top: (h - h0) * hourPx }}
               >
                 {format(minutesToDate(days[0], h * 60), "h a")}
               </span>
@@ -325,24 +363,27 @@ export function TimeGrid({
             {days.map((d, i) => {
               const today = isSameDay(d, now);
               const nowMin = now.getHours() * 60 + now.getMinutes();
+              const isoDay = ((d.getDay() + 6) % 7) + 1;
+              const workDay = work ? work.days.includes(isoDay) : !isWeekend(d);
+              const shade = "color-mix(in oklab, var(--muted) 55%, transparent)";
               return (
                 <div
                   key={iso(d)}
                   className={cn(
                     "relative border-l border-border/50",
-                    isWeekend(d) && "bg-muted/25",
+                    !workDay && "bg-muted/40",
                     today && "bg-primary/[0.03]",
                   )}
                   style={{
                     backgroundImage: `linear-gradient(to bottom, var(--border) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--border) 45%, transparent) 1px, transparent 1px)`,
-                    backgroundSize: `100% ${HOUR}px, 100% ${HOUR}px`,
-                    backgroundPosition: `0 0, 0 ${HOUR / 2}px`,
+                    backgroundSize: `100% ${hourPx}px, 100% ${hourPx}px`,
+                    backgroundPosition: `0 0, 0 ${hourPx / 2}px`,
                   }}
                   onClick={(e) => {
                     // touch: a tap on an empty slot creates a one-hour event
                     if (pointerType.current !== "touch" || e.target !== e.currentTarget) return;
                     const r = e.currentTarget.getBoundingClientRect();
-                    const slot = Math.floor((e.clientY - r.top) / PX / 30) * 30;
+                    const slot = off + Math.floor((e.clientY - r.top) / PX / 30) * 30;
                     onCreate(
                       minutesToDate(d, slot),
                       minutesToDate(d, Math.min(slot + 60, DAY_MIN)),
@@ -350,11 +391,33 @@ export function TimeGrid({
                     );
                   }}
                 >
+                  {work && workDay && (
+                    <>
+                      {work.start > off && (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-x-0 top-0"
+                          style={{ height: (work.start - off) * PX, background: shade }}
+                        />
+                      )}
+                      {work.end < top && (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-x-0"
+                          style={{
+                            top: (Math.max(work.end, off) - off) * PX,
+                            bottom: 0,
+                            background: shade,
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
                   {drag?.kind === "create" && drag.day === i && (
                     <div
                       className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border border-dashed border-primary bg-primary/15 px-2 py-1 text-[11px] font-medium text-primary tabular-nums"
                       style={{
-                        top: Math.min(drag.anchor, drag.cur) * PX,
+                        top: (Math.min(drag.anchor, drag.cur) - off) * PX,
                         height:
                           (drag.moved ? Math.abs(drag.cur - drag.anchor) + SNAP_MIN : 60) * PX,
                       }}
@@ -370,25 +433,34 @@ export function TimeGrid({
                       )}
                     </div>
                   )}
-                  {daySegments(shown, d).map((seg) => (
-                    <EventBlock
-                      key={seg.ev.id}
-                      seg={seg}
-                      active={seg.ev.id === activeId}
-                      past={parseISO(seg.ev.end) < now}
-                      canResize={
-                        seg.ev.editable &&
-                        seg.endMin < DAY_MIN &&
-                        iso(parseISO(seg.ev.end)) === iso(d)
-                      }
-                      onDown={(e, kind) => startEvent(e, seg.ev, kind)}
-                      onTap={() => pointerType.current === "touch" && onOpen(seg.ev)}
-                    />
-                  ))}
-                  {today && (
+                  {daySegments(shown, d)
+                    .filter((seg) => seg.endMin > off && seg.startMin < top)
+                    .map((seg) => ({
+                      ...seg,
+                      startMin: Math.max(seg.startMin, off),
+                      endMin: Math.min(seg.endMin, top),
+                    }))
+                    .map((seg) => (
+                      <EventBlock
+                        key={seg.ev.id}
+                        seg={seg}
+                        px={PX}
+                        off={off}
+                        active={seg.ev.id === activeId}
+                        past={parseISO(seg.ev.end) < now}
+                        canResize={
+                          seg.ev.editable &&
+                          seg.endMin < top &&
+                          iso(parseISO(seg.ev.end)) === iso(d)
+                        }
+                        onDown={(e, kind) => startEvent(e, seg.ev, kind)}
+                        onTap={() => pointerType.current === "touch" && onOpen(seg.ev)}
+                      />
+                    ))}
+                  {today && nowMin >= off && nowMin <= top && (
                     <div
                       className="pointer-events-none absolute inset-x-0 z-30 flex items-center"
-                      style={{ top: nowMin * PX }}
+                      style={{ top: (nowMin - off) * PX }}
                     >
                       <span className="-ml-1 size-2 rounded-full bg-[var(--series-red)]" />
                       <span className="h-[1.5px] flex-1 bg-[var(--series-red)]" />

@@ -8,7 +8,7 @@ interview briefs, done-column bookkeeping) are identical.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import HTTPException
@@ -25,6 +25,7 @@ from app.auth.models import User
 from app.config import settings
 from app.db import SessionLocal
 from app.modules.applications import router as apps
+from app.modules.calendar import availability as avail
 from app.modules.dashboard import router as dash
 from app.modules.dashboard.schemas import (
     BoardIn,
@@ -221,6 +222,21 @@ async def today(ctx: Context, day: date | None = None) -> dict[str, Any]:
     """The Today view: tasks due today or overdue, tasks in progress, and habits."""
     async with _session(ctx) as (db, user):
         out = await dash.today_summary(today=day, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
+@mcp.tool()
+async def my_availability(
+    ctx: Context, start: date | None = None, days: int = 7, timezone: str | None = None
+) -> dict[str, Any]:
+    """Free time inside working hours (calendar events and routines such as school runs are
+    busy) from `start` (default today) for `days` days, plus ready-to-paste text for a
+    recruiter. Working hours and time zone come from the user's availability settings."""
+    first = start or date.today()
+    async with _session(ctx) as (db, user):
+        out = await avail.compute(
+            db, user, first, first + timedelta(days=max(1, min(days, 31)) - 1), timezone
+        )
         return out.model_dump(mode="json")
 
 

@@ -14,28 +14,33 @@ import {
 } from "date-fns";
 import {
   AlertTriangle,
+  CalendarCheck,
   ChevronLeft,
   ChevronRight,
   Cloud,
   CloudOff,
+  Keyboard,
   Layers,
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   calColor,
   CALENDAR_CONNECT_URL,
+  useAvailabilityPrefs,
   useCalendars,
   useEvents,
+  useRoutines,
   useGoogleStatus,
   useSelectCalendars,
   useSyncNow,
   useSyncStatus,
   useUpdateEvent,
 } from "@/api/calendar";
-import type { GEvent } from "@/api/client";
+import type { GEvent, Routine } from "@/api/client";
+import { AvailabilityDialog, type AvailabilityTab } from "@/components/calendar/AvailabilityDialog";
 import { EventDialog, type Draft } from "@/components/calendar/EventDialog";
 import { onDay } from "@/components/calendar/eventUtils";
 import { TimeGrid } from "@/components/calendar/TimeGrid";
@@ -62,6 +67,43 @@ function loadView(): View {
   return window.matchMedia("(max-width: 767px)").matches ? "day" : "week";
 }
 
+const toMin = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+
+/** Weekly routines as read-only events on the given days (id = -routine id). */
+function routineEvents(routines: Routine[], days: Date[]): GEvent[] {
+  const out: GEvent[] = [];
+  for (const d of days) {
+    const isoDay = ((d.getDay() + 6) % 7) + 1;
+    for (const r of routines) {
+      if (!r.days.includes(isoDay)) continue;
+      const at = (t: string) => {
+        const x = startOfDay(d);
+        x.setMinutes(toMin(t));
+        return x.toISOString();
+      };
+      out.push({
+        id: -r.id,
+        calendar_id: "routine",
+        title: r.title,
+        description: null,
+        start: at(r.start_time),
+        end: at(r.end_time),
+        all_day: false,
+        location: null,
+        url: null,
+        meet_url: null,
+        color: r.color ?? "orange",
+        editable: false,
+        sync: "local",
+      });
+    }
+  }
+  return out;
+}
+
 function SyncPill() {
   const status = useSyncStatus();
   const syncNow = useSyncNow();
@@ -74,7 +116,7 @@ function SyncPill() {
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
-              <CloudOff className="size-4" /> LifeOS only
+              <CloudOff className="size-4" /> <span className="hidden sm:inline">LifeOS only</span>
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-xs">
@@ -272,11 +314,43 @@ function MonthGrid({
   );
 }
 
+/** Height that fills the viewport below the element, above the page's bottom padding. */
+function useFillHeight() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState<number>();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const main = el.closest("main");
+      const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) : 16;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setH(Math.max(320, Math.floor(window.innerHeight - top - pb)));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
+  return [ref, h] as const;
+}
+
 export function CalendarPage() {
   const [view, setViewState] = useState<View>(loadView);
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [avail, setAvail] = useState<{ tab: AvailabilityTab; routineId: number | null } | null>(
+    null,
+  );
+  const [availTab, setAvailTab] = useState<AvailabilityTab>("share");
+  const prefs = useAvailabilityPrefs();
+  const routines = useRoutines();
   const cals = useCalendars();
+  const [fillRef, fillH] = useFillHeight();
   const update = useUpdateEvent();
   const syncNow = useSyncNow();
 
@@ -321,7 +395,7 @@ export function CalendarPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || draft) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || draft || avail) return;
       if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
       const k = e.key.toLowerCase();
       if (e.key === "ArrowLeft") step(-1);
@@ -346,7 +420,42 @@ export function CalendarPage() {
           ? format(days[0], "MMMM yyyy")
           : `${format(days[0], "MMM")} – ${format(days[6], "MMM yyyy")}`
         : format(anchor, "EEEE, MMMM d");
-  const list = events.data ?? [];
+  const list = useMemo(() => events.data ?? [], [events.data]);
+  const p = prefs.data;
+  const work = p
+    ? {
+        start: toMin(p.work_start ?? "08:00"),
+        end: toMin(p.work_end ?? "17:00"),
+        days: p.work_days ?? [1, 2, 3, 4, 5],
+      }
+    : undefined;
+  const gridEvents = useMemo(
+    () => [...list, ...routineEvents(routines.data ?? [], days)],
+    [list, routines.data, days],
+  );
+  // visible hours: around working hours, widened to fit every timed event on screen
+  const hours = useMemo((): [number, number] => {
+    let lo = Math.floor((work?.start ?? 480) / 60) - 1;
+    let hi = Math.ceil((work?.end ?? 1020) / 60) + 2;
+    for (const e of gridEvents) {
+      if (e.all_day) continue;
+      const s = parseISO(e.start);
+      const en = parseISO(e.end);
+      if (!days.some((d) => onDay(e, d))) continue;
+      const sameDay = iso(s) === iso(en);
+      lo = Math.min(lo, days.some((d) => iso(d) === iso(s)) ? s.getHours() : 0);
+      hi = Math.max(hi, sameDay ? en.getHours() + (en.getMinutes() ? 1 : 0) : 24);
+    }
+    return [Math.max(0, lo), Math.min(24, hi)];
+  }, [gridEvents, days, work?.start, work?.end]);
+  const openAvail = (tab: AvailabilityTab, routineId: number | null = null) => {
+    setAvailTab(tab);
+    setAvail({ tab, routineId });
+  };
+  const openEvent = (e: GEvent) =>
+    e.calendar_id === "routine"
+      ? openAvail("routines", -e.id)
+      : setDraft({ mode: "edit", event: e });
   const openDay = (d: Date) => {
     setAnchor(startOfDay(d));
     setView("day");
@@ -355,10 +464,28 @@ export function CalendarPage() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto flex items-center gap-1">
-          <h1 className="mr-2 text-[26px] leading-tight font-semibold tracking-tight">{title}</h1>
+        <div className="mr-auto flex w-full items-center gap-1 sm:w-auto">
+          <h1 className="mr-2 truncate text-[22px] leading-tight font-semibold tracking-tight sm:text-[26px]">
+            {title}
+          </h1>
+          <div className="ml-auto flex items-center sm:ml-0">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className="hidden p-1 text-muted-foreground lg:inline-flex"
+                  aria-label="Shortcuts"
+                >
+                  <Keyboard className="size-4" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                Drag on the grid to create, drag an event to move it, pull its bottom edge to
+                resize. Keys: ← → · T today · D / W / M · N new.
+              </TooltipContent>
+            </Tooltip>
+            <SyncPill />
+          </div>
         </div>
-        <SyncPill />
         <div className="flex items-center rounded-lg border bg-card shadow-xs">
           <Button variant="ghost" size="icon-sm" aria-label="Previous" onClick={() => step(-1)}>
             <ChevronLeft />
@@ -382,19 +509,26 @@ export function CalendarPage() {
           onValueChange={(v) => v && setView(v as View)}
           className="bg-card"
         >
-          <ToggleGroupItem value="day" className="px-3">
+          <ToggleGroupItem value="day" className="px-2.5 sm:px-3">
             Day
           </ToggleGroupItem>
-          <ToggleGroupItem value="week" className="px-3">
+          <ToggleGroupItem value="week" className="px-2.5 sm:px-3">
             Week
           </ToggleGroupItem>
-          <ToggleGroupItem value="month" className="px-3">
+          <ToggleGroupItem value="month" className="px-2.5 sm:px-3">
             Month
           </ToggleGroupItem>
         </ToggleGroup>
         <CalendarsPopover />
-        <Button onClick={() => newAt(view === "day" ? anchor : new Date())} disabled={!cals.data}>
-          <Plus /> New
+        <Button variant="outline" className="max-sm:px-2.5" onClick={() => openAvail("share")}>
+          <CalendarCheck /> <span className="hidden sm:inline">Availability</span>
+        </Button>
+        <Button
+          className="max-sm:px-2.5"
+          onClick={() => newAt(view === "day" ? anchor : new Date())}
+          disabled={!cals.data}
+        >
+          <Plus /> <span className="hidden sm:inline">New</span>
         </Button>
       </div>
 
@@ -410,34 +544,40 @@ export function CalendarPage() {
         </div>
       )}
 
-      {events.isPending && !events.isError ? (
-        <Skeleton className="h-[calc(100svh-11.5rem)] rounded-2xl" />
-      ) : view === "month" ? (
-        <MonthGrid
-          days={days}
-          anchor={anchor}
-          events={list}
-          onOpen={(e) => setDraft({ mode: "edit", event: e })}
-          onCreate={(d) => newAt(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9))}
-          onDay={openDay}
-        />
-      ) : (
-        <TimeGrid
-          key={view}
-          days={days}
-          events={list}
-          onDayClick={view === "week" ? openDay : undefined}
-          onOpen={(e) => setDraft({ mode: "edit", event: e })}
-          onCreate={(s, e, allDay) => setDraft({ mode: "new", start: s, end: e, allDay })}
-          onMove={(ev, s, e) =>
-            update.mutate({
-              id: ev.id,
-              patch: { start: s.toISOString(), end: e.toISOString() },
-              optimistic: { start: s.toISOString(), end: e.toISOString() },
-            })
-          }
-        />
-      )}
+      <div ref={fillRef}>
+        {events.isPending && !events.isError ? (
+          <Skeleton className="rounded-2xl" style={{ height: fillH ?? 480 }} />
+        ) : view === "month" ? (
+          <MonthGrid
+            days={days}
+            anchor={anchor}
+            events={list}
+            onOpen={openEvent}
+            onCreate={(d) => newAt(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9))}
+            onDay={openDay}
+          />
+        ) : (
+          <div style={{ height: fillH ?? 480 }}>
+            <TimeGrid
+              key={view}
+              days={days}
+              events={gridEvents}
+              hours={hours}
+              work={work}
+              onDayClick={view === "week" ? openDay : undefined}
+              onOpen={openEvent}
+              onCreate={(s, e, allDay) => setDraft({ mode: "new", start: s, end: e, allDay })}
+              onMove={(ev, s, e) =>
+                update.mutate({
+                  id: ev.id,
+                  patch: { start: s.toISOString(), end: e.toISOString() },
+                  optimistic: { start: s.toISOString(), end: e.toISOString() },
+                })
+              }
+            />
+          </div>
+        )}
+      </div>
 
       {draft && cals.data && (
         <EventDialog
@@ -447,10 +587,13 @@ export function CalendarPage() {
           onClose={() => setDraft(null)}
         />
       )}
-      <p className="text-xs text-muted-foreground">
-        Drag on the grid to create, drag an event to move it, pull its bottom edge to resize. Keys:
-        ← → · T today · D / W / M · N new.
-      </p>
+      <AvailabilityDialog
+        open={avail !== null}
+        tab={availTab}
+        routineId={avail?.routineId ?? null}
+        onTab={setAvailTab}
+        onOpenChange={(v) => !v && setAvail(null)}
+      />
     </div>
   );
 }

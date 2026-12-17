@@ -3,7 +3,7 @@
 from app.auth.models import User
 from app.db import Base
 from app.modules.applications.models import Application
-from app.modules.calendar.models import CalendarEvent
+from app.modules.calendar.models import AvailabilityPrefs, CalendarEvent, Routine
 from app.modules.dashboard.models import (
     Board,
     BoardColumn,
@@ -25,6 +25,8 @@ __all__ = [
     "Application",
     "ApiToken",
     "AppSecret",
+    "AvailabilityPrefs",
+    "Routine",
     "Base",
     "CalendarEvent",
     "CandidateProfile",

@@ -152,7 +152,8 @@ API отдаёт MCP-сервер (Streamable HTTP) по адресу `https://a
 - проекты и задачи: `list_projects`, `get_board`, `create_project`, `add_task`, `update_task`, `move_task`, `complete_task`, `delete_task`, `today`;
 - быстрые to-do: `list_todos`, `add_todo`, `set_todo_done`, `delete_todo`;
 - отклики: `list_applications`, `add_application`, `update_application`;
-- интервью: `list_interviews`, `get_interview`, `add_interview_round`.
+- интервью: `list_interviews`, `get_interview`, `add_interview_round`;
+- календарь: `my_availability` (свободное время и текст для рекрутера).
 
 Подключить claude.ai или телефон можно будет на этапе 2: для этого нужны публичный адрес (Tailscale Funnel) и OAuth.
 
