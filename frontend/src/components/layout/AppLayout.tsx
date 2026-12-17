@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Bell, LogOut, Menu, Sparkles } from "lucide-react";
+import { Bell, Bot, LogOut, Menu, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,6 +19,7 @@ import { useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { TimerPill } from "@/components/productivity/Pomodoro";
 import { TimerProvider } from "@/components/productivity/TimerProvider";
+import { ClaudeConnectorDialog } from "@/components/layout/ClaudeConnectorDialog";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
 import { ProjectDock } from "@/components/layout/ProjectDock";
 import { useDockHidden } from "@/lib/useDockHidden";
@@ -80,6 +81,7 @@ export function AppLayout() {
   const logout = useLogout();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [claudeOpen, setClaudeOpen] = useState(false);
   // boards use the whole screen width
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const wide = isWide(pathname);
@@ -154,6 +156,9 @@ export function AppLayout() {
                   <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
                     <Bell /> Notifications
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setClaudeOpen(true)}>
+                    <Bot /> Claude connector
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => logout.mutate()}>
                     <LogOut /> Sign out
                   </DropdownMenuItem>
@@ -177,6 +182,7 @@ export function AppLayout() {
       </div>
       <ProjectDock hidden={dockHidden} onHide={setDockHidden} />
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
+      <ClaudeConnectorDialog open={claudeOpen} onOpenChange={setClaudeOpen} />
     </TimerProvider>
   );
 }

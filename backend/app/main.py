@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Route
 
 from app.auth.deps import current_user
 from app.auth.router import router as auth_router
@@ -14,6 +15,8 @@ from app.modules.calendar.router import router as calendar_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.google.router import router as google_router
 from app.modules.interviews.router import router as interviews_router
+from app.modules.mcp import server as mcp_server
+from app.modules.mcp.tokens import router as tokens_router
 from app.modules.prep.router import router as prep_router
 from app.modules.push.router import router as push_router
 from app.modules.scripts.router import router as scripts_router
@@ -24,7 +27,7 @@ from app.tasks import task_app
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Opens the Procrastinate connection pool so endpoints can .defer_async() tasks
-    async with task_app.open_async():
+    async with task_app.open_async(), mcp_server.session_manager_run():
         yield
     await engine.dispose()
 
@@ -53,8 +56,13 @@ for r in (
     prep_router,
     calendar_router,
     push_router,
+    tokens_router,
 ):
     app.include_router(r, dependencies=[Depends(current_user)])
+
+
+# MCP connector for Claude: authenticates with its own bearer tokens, not the session cookie
+app.router.routes.append(Route("/mcp", mcp_server.asgi_app, methods=["GET", "POST", "DELETE"]))
 
 
 @app.get("/health", tags=["system"])

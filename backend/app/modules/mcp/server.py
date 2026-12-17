@@ -1,0 +1,489 @@
+"""MCP connector: lets Claude (Code, Desktop, ...) read and update LifeOS.
+
+Served as Streamable HTTP at /mcp (https://<host>/api/mcp behind Caddy). Every request must
+carry `Authorization: Bearer <personal access token>` (created on the Settings page). The
+tools call the same handlers as the REST API, so ownership checks and side effects (AI
+interview briefs, done-column bookkeeping) are identical.
+"""
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime
+from typing import Any, Literal
+
+from fastapi import HTTPException
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app.auth.models import User
+from app.config import settings
+from app.db import SessionLocal
+from app.modules.applications import router as apps
+from app.modules.dashboard import router as dash
+from app.modules.dashboard.schemas import (
+    BoardIn,
+    TaskIn,
+    TaskMove,
+    TaskOut,
+    TaskPatch,
+    TodoIn,
+    TodoOut,
+    TodoPatch,
+)
+from app.modules.interviews import router as iv
+from app.modules.mcp.models import ApiToken
+from app.modules.mcp.tokens import hash_token
+
+USER_KEY = "lifeos.user_id"
+
+mcp = MCPServer(
+    name="LifeOS",
+    instructions=(
+        "LifeOS is the user's personal dashboard. Projects are Trello-style boards with "
+        "columns (Backlog, To do, In progress, Done) and tasks. Quick to-dos are a separate "
+        "flat checklist for small errands. Applications is the job-application tracker; "
+        "moving an application to interview/offer creates an interview card with an AI "
+        "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
+        "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high."
+    ),
+)
+
+
+# ------------------------------------------------------------------ plumbing
+
+
+@asynccontextmanager
+async def _session(ctx: Context) -> AsyncIterator[tuple[AsyncSession, User]]:
+    request = ctx.request_context.request
+    scope = getattr(request, "scope", None) or {}
+    uid = scope.get(USER_KEY)
+    if uid is None:
+        raise ToolError("Not authenticated")
+    async with SessionLocal() as db:
+        user = await db.get(User, uid)
+        if user is None:
+            raise ToolError("Not authenticated")
+        try:
+            yield db, user
+        except HTTPException as e:
+            raise ToolError(str(e.detail)) from e
+
+
+def _dump(obj: Any, model: type[BaseModel]) -> dict[str, Any]:
+    return model.model_validate(obj).model_dump(mode="json")
+
+
+def _task(t: Any) -> dict[str, Any]:
+    d = _dump(t, TaskOut)
+    d.pop("position", None)
+    return d
+
+
+async def _column_of(db: AsyncSession, user: User, project_id: int, column: str | None) -> int:
+    """Resolve a column of a project by (case-insensitive) name; default: first column."""
+    board = await dash.get_board(board_id=project_id, user=user, db=db)
+    cols = sorted(board.columns, key=lambda c: c.position)
+    if not cols:
+        raise ToolError("This project has no columns")
+    if column is None:
+        return cols[0].id
+    for c in cols:
+        if c.name.casefold() == column.strip().casefold() or str(c.id) == column.strip():
+            return c.id
+    names = ", ".join(c.name for c in cols)
+    raise ToolError(f"No column '{column}' in this project. Columns: {names}")
+
+
+# ------------------------------------------------------------------ projects & tasks
+
+
+@mcp.tool()
+async def list_projects(ctx: Context, today: date | None = None) -> list[dict[str, Any]]:
+    """List projects (kanban boards) with open / done / overdue task counts."""
+    async with _session(ctx) as (db, user):
+        boards = await dash.list_boards(today=today, user=user, db=db)
+        return [b.model_dump(mode="json", exclude={"position"}) for b in boards]
+
+
+@mcp.tool()
+async def get_board(ctx: Context, project_id: int, include_done: bool = False) -> dict[str, Any]:
+    """A project's columns and their tasks, in board order. Done columns are summarised
+    (task count only) unless include_done is true."""
+    async with _session(ctx) as (db, user):
+        board = await dash.get_board(board_id=project_id, user=user, db=db)
+        cols = []
+        for c in sorted(board.columns, key=lambda c: c.position):
+            tasks = sorted(c.tasks, key=lambda t: t.position)
+            col: dict[str, Any] = {"id": c.id, "name": c.name, "is_done": c.is_done}
+            if c.is_done and not include_done:
+                col["task_count"] = len(tasks)
+            else:
+                col["tasks"] = [_task(t) for t in tasks]
+            cols.append(col)
+        return {"id": board.id, "name": board.name, "color": board.color, "columns": cols}
+
+
+@mcp.tool()
+async def create_project(ctx: Context, name: str, color: str = "violet") -> dict[str, Any]:
+    """Create a project board with the default columns. Colors: blue, green, orange, red,
+    violet, pink, teal, yellow, gray."""
+    async with _session(ctx) as (db, user):
+        board = await dash.create_board(body=BoardIn(name=name, color=color), user=user, db=db)
+        return {"id": board.id, "name": board.name, "color": board.color}
+
+
+@mcp.tool()
+async def add_task(
+    ctx: Context,
+    project_id: int,
+    title: str,
+    column: str | None = None,
+    description: str | None = None,
+    priority: int = 0,
+    due_date: date | None = None,
+) -> dict[str, Any]:
+    """Add a task to a project. `column` is a column name (e.g. "To do"); default: the first
+    column (Backlog)."""
+    async with _session(ctx) as (db, user):
+        col_id = await _column_of(db, user, project_id, column)
+        body = TaskIn(
+            column_id=col_id,
+            title=title,
+            description=description,
+            priority=priority,
+            due_date=due_date,
+        )
+        return _task(await dash.create_task(body=body, user=user, db=db))
+
+
+@mcp.tool()
+async def update_task(
+    ctx: Context,
+    task_id: int,
+    title: str | None = None,
+    description: str | None = None,
+    priority: int | None = None,
+    due_date: date | None = None,
+    clear_due_date: bool = False,
+) -> dict[str, Any]:
+    """Edit a task. Only the fields you pass change; clear_due_date removes the due date."""
+    fields: dict[str, Any] = {
+        k: v
+        for k, v in {
+            "title": title,
+            "description": description,
+            "priority": priority,
+            "due_date": due_date,
+        }.items()
+        if v is not None
+    }
+    if clear_due_date:
+        fields["due_date"] = None
+    async with _session(ctx) as (db, user):
+        body = TaskPatch(**fields)
+        return _task(await dash.update_task(task_id=task_id, body=body, user=user, db=db))
+
+
+@mcp.tool()
+async def move_task(ctx: Context, task_id: int, column: str) -> dict[str, Any]:
+    """Move a task to the end of another column of its project (by column name or id)."""
+    async with _session(ctx) as (db, user):
+        task = await dash._owned_task(db, task_id, user)
+        src = await dash._owned_column(db, task.column_id, user)
+        col_id = await _column_of(db, user, src.board_id, column)
+        body = TaskMove(column_id=col_id)
+        return _task(await dash.move_task(task_id=task_id, body=body, user=user, db=db))
+
+
+@mcp.tool()
+async def complete_task(ctx: Context, task_id: int) -> dict[str, Any]:
+    """Mark a task done (moves it to its project's Done column)."""
+    async with _session(ctx) as (db, user):
+        return _task(await dash.complete_task(task_id=task_id, user=user, db=db))
+
+
+@mcp.tool()
+async def delete_task(ctx: Context, task_id: int) -> str:
+    """Delete a task permanently."""
+    async with _session(ctx) as (db, user):
+        await dash.delete_task(task_id=task_id, user=user, db=db)
+        return "deleted"
+
+
+@mcp.tool()
+async def today(ctx: Context, day: date | None = None) -> dict[str, Any]:
+    """The Today view: tasks due today or overdue, tasks in progress, and habits."""
+    async with _session(ctx) as (db, user):
+        out = await dash.today_summary(today=day, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
+# ------------------------------------------------------------------ quick to-dos
+
+
+@mcp.tool()
+async def list_todos(ctx: Context, include_done: bool = False) -> list[dict[str, Any]]:
+    """Quick to-dos (the small checklist), newest first."""
+    async with _session(ctx) as (db, user):
+        todos = await dash.list_todos(user=user, db=db)
+        return [_dump(t, TodoOut) for t in todos if include_done or not t.done]
+
+
+@mcp.tool()
+async def add_todo(ctx: Context, title: str) -> dict[str, Any]:
+    """Add a quick to-do."""
+    async with _session(ctx) as (db, user):
+        t = await dash.create_todo(body=TodoIn(title=title), user=user, db=db)
+        return _dump(t, TodoOut)
+
+
+@mcp.tool()
+async def set_todo_done(ctx: Context, todo_id: int, done: bool = True) -> dict[str, Any]:
+    """Tick (or untick) a quick to-do."""
+    async with _session(ctx) as (db, user):
+        t = await dash.update_todo(todo_id=todo_id, body=TodoPatch(done=done), user=user, db=db)
+        return _dump(t, TodoOut)
+
+
+@mcp.tool()
+async def delete_todo(ctx: Context, todo_id: int) -> str:
+    """Delete a quick to-do."""
+    async with _session(ctx) as (db, user):
+        await dash.delete_todo(todo_id=todo_id, user=user, db=db)
+        return "deleted"
+
+
+# ------------------------------------------------------------------ job applications
+
+AppStatus = Literal["applied", "interview", "offer", "rejected", "withdrawn"]
+
+
+def _app(a: Any) -> dict[str, Any]:
+    d = _dump(a, apps.ApplicationOut)
+    for k in ("created_at", "updated_at", "source"):
+        d.pop(k, None)
+    return d
+
+
+@mcp.tool()
+async def list_applications(
+    ctx: Context,
+    status: AppStatus | None = None,
+    search: str | None = None,
+    include_archived: bool = False,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Job applications, newest first. Filter by status and/or a company/title substring."""
+    async with _session(ctx) as (db, user):
+        rows = await apps.list_applications(user=user, db=db)
+        q = (search or "").casefold()
+        hits = [
+            a
+            for a in rows
+            if (include_archived or not a.archived)
+            and (status is None or a.status == status)
+            and (not q or q in a.company.casefold() or q in a.title.casefold())
+        ]
+        return {"total": len(hits), "items": [_app(a) for a in hits[: max(1, limit)]]}
+
+
+@mcp.tool()
+async def add_application(
+    ctx: Context,
+    company: str,
+    title: str,
+    url: str | None = None,
+    location: str | None = None,
+    work_model: str | None = None,
+    salary: str | None = None,
+    applied_on: date | None = None,
+    status: AppStatus = "applied",
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Add a job application. Status interview/offer also creates the interview card."""
+    async with _session(ctx) as (db, user):
+        body = apps.ApplicationIn(
+            company=company,
+            title=title,
+            url=url,
+            location=location,
+            work_model=work_model,
+            salary=salary,
+            applied_on=applied_on or date.today(),
+            status=status,
+            notes=notes,
+        )
+        return _app(await apps.create_application(body=body, user=user, db=db))
+
+
+@mcp.tool()
+async def update_application(
+    ctx: Context,
+    application_id: int,
+    status: AppStatus | None = None,
+    notes: str | None = None,
+    archived: bool | None = None,
+) -> dict[str, Any]:
+    """Change an application's status, notes or archived flag. Moving to interview/offer
+    creates the interview card with an AI company brief (if there is none yet)."""
+    fields: dict[str, Any] = {
+        k: v
+        for k, v in {"status": status, "notes": notes, "archived": archived}.items()
+        if v is not None
+    }
+    async with _session(ctx) as (db, user):
+        body = apps.ApplicationPatch(**fields)
+        a = await apps.update_application(aid=application_id, body=body, user=user, db=db)
+        return _app(a)
+
+
+# ------------------------------------------------------------------ interviews
+
+Stage = Literal["screening", "hiring_manager", "technical", "behavioral", "final", "offer"]
+
+
+@mcp.tool()
+async def list_interviews(ctx: Context, active_only: bool = True) -> list[dict[str, Any]]:
+    """Interview processes (one card per company/role) with their rounds, without the long
+    AI texts. Use get_interview for the brief and round prep."""
+    async with _session(ctx) as (db, user):
+        rows = await iv.list_processes(user=user, db=db)
+        out = []
+        for p in rows:
+            if active_only and p["outcome"] != "active":
+                continue
+            out.append(
+                {
+                    "id": p["id"],
+                    "company": p["company"],
+                    "role": p["role"],
+                    "stage": p["stage"],
+                    "outcome": p["outcome"],
+                    "next_step": p["next_step"],
+                    "next_step_at": p["next_step_at"] and p["next_step_at"].isoformat(),
+                    "brief_status": p["brief_status"],
+                    "rounds": [
+                        {
+                            "id": r.id,
+                            "stage": r.stage,
+                            "title": r.title,
+                            "scheduled_at": r.scheduled_at and r.scheduled_at.isoformat(),
+                            "result": r.result,
+                        }
+                        for r in p["rounds"]
+                    ],
+                }
+            )
+        return out
+
+
+@mcp.tool()
+async def get_interview(ctx: Context, interview_id: int) -> dict[str, Any]:
+    """Full interview card: job details, AI company brief, rounds with their AI prep."""
+    async with _session(ctx) as (db, user):
+        p = await iv.get_process(pid=interview_id, user=user, db=db)
+        return iv.ProcessOut.model_validate(p).model_dump(mode="json")
+
+
+@mcp.tool()
+async def add_interview_round(
+    ctx: Context,
+    interview_id: int,
+    stage: Stage,
+    title: str,
+    scheduled_at: datetime | None = None,
+    interviewers: str | None = None,
+    notes: str | None = None,
+    generate_prep: bool = True,
+) -> dict[str, Any]:
+    """Add a round (e.g. technical interview on a date) to an interview card. With
+    generate_prep the app researches and writes a prep guide for it in the background."""
+    if scheduled_at is not None and scheduled_at.tzinfo is None:
+        scheduled_at = scheduled_at.replace(tzinfo=UTC)
+    async with _session(ctx) as (db, user):
+        body = iv.RoundIn(
+            stage=stage,
+            title=title,
+            scheduled_at=scheduled_at,
+            interviewers=interviewers,
+            notes=notes,
+        )
+        p = await iv.add_round(pid=interview_id, body=body, prep=generate_prep, user=user, db=db)
+        return iv.ProcessOut.model_validate(p).model_dump(
+            mode="json", exclude={"brief", "brief_sources", "job_description"}
+        )
+
+
+# ------------------------------------------------------------------ HTTP app + auth
+
+
+def _build_http_app() -> ASGIApp:
+    # Each call makes a fresh session manager (it can run only once): see session_manager_run
+    return mcp.streamable_http_app(
+        streamable_http_path="/",
+        stateless_http=True,
+        json_response=True,
+        # Auth is a bearer token, and the app is only reachable on the tailnet/LAN
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+
+
+async def _user_for(token: str) -> int | None:
+    async with SessionLocal() as db:
+        row = await db.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(token)))
+        if row is None:
+            return None
+        user = await db.get(User, row.user_id)
+        # Same allowlist as the cookie login: changing ALLOWED_EMAIL revokes every token
+        if user is None or user.email != settings.allowed_email.lower():
+            return None
+        now = datetime.now(UTC)
+        if row.last_used_at is None or (now - row.last_used_at).total_seconds() > 60:
+            row.last_used_at = now
+            await db.commit()
+        return user.id
+
+
+class McpAuthApp:
+    """Checks the bearer token, then hands the request to the MCP transport."""
+
+    def __init__(self, app: ASGIApp, lookup: Callable[[str], Awaitable[int | None]]):
+        self.app = app
+        self.lookup = lookup
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        auth = dict(scope.get("headers") or []).get(b"authorization", b"").decode()
+        scheme, _, token = auth.partition(" ")
+        uid = await self.lookup(token.strip()) if scheme.lower() == "bearer" and token else None
+        if uid is None:
+            resp = JSONResponse(
+                {"error": "invalid_token", "detail": "Send Authorization: Bearer <LifeOS token>"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Bearer realm="lifeos"'},
+            )
+            await resp(scope, receive, send)
+            return
+        # The MCP app routes on its own path ("/"), whatever the outer mount is
+        inner = dict(scope, path="/", raw_path=b"/", root_path=scope.get("root_path", ""))
+        inner[USER_KEY] = uid
+        await self.app(inner, receive, send)
+
+
+asgi_app = McpAuthApp(_build_http_app(), _user_for)
+
+
+@asynccontextmanager
+async def session_manager_run() -> AsyncIterator[None]:
+    """Run the MCP transport for the app's lifetime (FastAPI lifespan; tests)."""
+    asgi_app.app = _build_http_app()
+    async with mcp.session_manager.run():
+        yield

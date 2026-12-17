@@ -1,0 +1,155 @@
+import json
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.usefixtures("bypass_auth")
+
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+class Mcp:
+    def __init__(self, client, token: str):
+        self.client = client
+        self.headers = {**ACCEPT, "Authorization": f"Bearer {token}"}
+        self.n = 0
+
+    async def rpc(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        self.n += 1
+        r = await self.client.post(
+            "/mcp",
+            headers=self.headers,
+            json={"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}},
+        )
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def call(self, tool: str, **args: Any) -> Any:
+        res = (await self.rpc("tools/call", {"name": tool, "arguments": args}))["result"]
+        if res.get("isError"):
+            raise AssertionError(res["content"][0]["text"])
+        if "structuredContent" in res and res["structuredContent"] is not None:
+            sc = res["structuredContent"]
+            return sc.get("result", sc) if set(sc) == {"result"} else sc
+        return json.loads(res["content"][0]["text"])
+
+    async def error(self, tool: str, **args: Any) -> str:
+        res = (await self.rpc("tools/call", {"name": tool, "arguments": args}))["result"]
+        assert res.get("isError"), res
+        return res["content"][0]["text"]
+
+
+async def test_tokens_and_auth(client):
+    from app.modules.mcp.server import session_manager_run
+
+    r = await client.post("/tokens", json={"name": "Claude Code"})
+    assert r.status_code == 201
+    created = r.json()
+    token = created["token"]
+    assert token.startswith("lifeos_") and created["hint"] == token[-4:]
+    listed = (await client.get("/tokens")).json()
+    assert [t["name"] for t in listed] == ["Claude Code"] and "token" not in listed[0]
+
+    async with session_manager_run():
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+        r = await client.post("/mcp", headers=ACCEPT, json=body)
+        assert r.status_code == 401
+        r = await client.post(
+            "/mcp", headers={**ACCEPT, "Authorization": "Bearer lifeos_wrong"}, json=body
+        )
+        assert r.status_code == 401
+
+        m = Mcp(client, token)
+        init = await m.rpc(
+            "initialize",
+            {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        )
+        assert init["result"]["serverInfo"]["name"] == "LifeOS"
+        names = {t["name"] for t in (await m.rpc("tools/list"))["result"]["tools"]}
+        assert {"list_projects", "add_task", "add_todo", "update_application"} <= names
+
+    used = (await client.get("/tokens")).json()[0]
+    assert used["last_used_at"] is not None
+
+    assert (await client.delete(f"/tokens/{created['id']}")).status_code == 204
+    async with session_manager_run():
+        r = await client.post("/mcp", headers=m.headers, json=body)
+        assert r.status_code == 401
+
+
+async def test_tools_projects_todos_applications(client):
+    from sqlalchemy import delete
+
+    from app.db import SessionLocal
+    from app.modules.applications.models import Application
+    from app.modules.interviews.models import InterviewProcess
+    from app.modules.mcp.server import session_manager_run
+
+    token = (await client.post("/tokens", json={"name": "t"})).json()["token"]
+    async with session_manager_run():
+        m = Mcp(client, token)
+
+        p = await m.call("create_project", name="MCP project", color="teal")
+        task = await m.call(
+            "add_task", project_id=p["id"], title="Write docs", priority=2, due_date="2026-12-20"
+        )
+        assert task["priority"] == 2 and task["due_date"] == "2026-12-20"
+        task2 = await m.call("add_task", project_id=p["id"], title="Ship", column="to do")
+
+        board = await m.call("get_board", project_id=p["id"])
+        cols = {c["name"]: c for c in board["columns"]}
+        assert [t["title"] for t in cols["Backlog"]["tasks"]] == ["Write docs"]
+        assert [t["title"] for t in cols["To do"]["tasks"]] == ["Ship"]
+        assert cols["Done"]["task_count"] == 0
+
+        moved = await m.call("move_task", task_id=task2["id"], column="In progress")
+        assert moved["column_id"] == cols["In progress"]["id"]
+        assert "No column" in await m.error("move_task", task_id=task2["id"], column="Nope")
+
+        upd = await m.call("update_task", task_id=task["id"], title="Docs", clear_due_date=True)
+        assert upd["title"] == "Docs" and upd["due_date"] is None
+        done = await m.call("complete_task", task_id=task["id"])
+        assert done["column_id"] == cols["Done"]["id"] and done["completed_at"]
+
+        projects = await m.call("list_projects")
+        mine = next(x for x in projects if x["id"] == p["id"])
+        assert (mine["open_tasks"], mine["done_tasks"]) == (1, 1)
+        assert "not found" in (await m.error("complete_task", task_id=999_999)).lower()
+
+        todo = await m.call("add_todo", title="Buy milk")
+        assert [t["title"] for t in await m.call("list_todos")][0] == "Buy milk"
+        await m.call("set_todo_done", todo_id=todo["id"])
+        assert all(t["id"] != todo["id"] for t in await m.call("list_todos"))
+        assert any(t["id"] == todo["id"] for t in await m.call("list_todos", include_done=True))
+
+        a = await m.call("add_application", company="Acme", title="SRE", url="https://x/1")
+        assert a["status"] == "applied" and a["interview_id"] is None
+        found = await m.call("list_applications", search="acme")
+        assert found["total"] == 1
+        a2 = await m.call("update_application", application_id=a["id"], status="interview")
+        assert a2["interview_id"]
+
+        cards = await m.call("list_interviews")
+        assert any(c["id"] == a2["interview_id"] for c in cards)
+        card = await m.call(
+            "add_interview_round",
+            interview_id=a2["interview_id"],
+            stage="technical",
+            title="System design",
+            generate_prep=False,
+        )
+        assert card["stage"] == "technical" and card["rounds"][0]["title"] == "System design"
+        full = await m.call("get_interview", interview_id=a2["interview_id"])
+        assert full["company"] == "Acme"
+
+        today = await m.call("today", day="2026-12-17")
+        assert any(t["title"] == "Ship" for t in today["doing"])
+
+    async with SessionLocal() as db:
+        await db.execute(delete(Application))
+        await db.execute(delete(InterviewProcess))
+        await db.commit()

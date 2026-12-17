@@ -137,6 +137,25 @@ echo <token> | docker login ghcr.io -u <github-user> --password-stdin
 
 Сайт становится доступен любому устройству в домашней сети, но без входа через ваш Google-аккаунт (`ALLOWED_EMAIL`) данные никто не увидит.
 
+## Claude connector (MCP)
+
+API отдаёт MCP-сервер (Streamable HTTP) по адресу `https://app.kenessary.com/api/mcp`. Через него Claude читает и меняет проекты и задачи, быстрые to-do, отклики и карточки интервью. Сервер доступен там же, где и само приложение: в tailnet и в домашней сети.
+
+1. В приложении: аватар → **Claude connector** → **New token**. Токен показывается один раз; в базе хранится только его SHA-256. Отозвать токен можно в том же окне. Если сменить `ALLOWED_EMAIL`, перестают работать все токены.
+2. Claude Code:
+   ```bash
+   claude mcp add --transport http lifeos https://app.kenessary.com/api/mcp --header "Authorization: Bearer lifeos_…"
+   ```
+3. Claude Desktop: Settings → Developer → Edit config, затем добавить сервер через `npx -y mcp-remote <url> --header "Authorization: Bearer …"`. Готовый JSON показан в том же окне приложения.
+
+Инструменты:
+- проекты и задачи: `list_projects`, `get_board`, `create_project`, `add_task`, `update_task`, `move_task`, `complete_task`, `delete_task`, `today`;
+- быстрые to-do: `list_todos`, `add_todo`, `set_todo_done`, `delete_todo`;
+- отклики: `list_applications`, `add_application`, `update_application`;
+- интервью: `list_interviews`, `get_interview`, `add_interview_round`.
+
+Подключить claude.ai или телефон можно будет на этапе 2: для этого нужны публичный адрес (Tailscale Funnel) и OAuth.
+
 ## Эксплуатация
 
 На ноутбуке, в каталоге `/opt/lifeos`, с переменными `export COMPOSE_FILE=docker-compose.yml:docker-compose.homelab.yml TS_IP=$(tailscale ip -4)`:
