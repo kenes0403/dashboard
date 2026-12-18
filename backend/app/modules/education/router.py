@@ -102,6 +102,8 @@ class EducationStats(BaseModel):
     courses_done_year: int
     books_done_year: int
     pages_week: float
+    study_days_week: int  # days this week (Mon..today) with any progress
+    percent_week: float  # percent points gained this week, summed over resources
     pages_month: float
     pages_year: float
     avg_progress: float | None  # of what's in progress, percent
@@ -312,6 +314,11 @@ async def stats(
     done_year = [r for r in items if r.finished_on and year_start <= r.finished_on <= day]
     active = [p for r in items if r.status == "in_progress" if (p := percent(r)) is not None]
     studied = {d for _, d, a in logs if a > 0}
+    monday = day - timedelta(days=day.weekday())
+
+    def gained(rid: int, amount: float) -> float:
+        cap = _cap(by_id[rid])
+        return amount / cap * 100 if cap else 0.0
 
     days = []
     for i in range(29, -1, -1):
@@ -332,7 +339,9 @@ async def stats(
         done=count["done"],
         courses_done_year=sum(r.kind == "course" for r in done_year),
         books_done_year=sum(r.kind == "book" for r in done_year),
-        pages_week=pages(day - timedelta(days=day.weekday())),
+        pages_week=pages(monday),
+        study_days_week=sum(monday <= d <= day for d in studied),
+        percent_week=round(sum(gained(rid, a) for rid, d, a in logs if d >= monday and a > 0), 1),
         pages_month=pages(day.replace(day=1)),
         pages_year=pages(year_start),
         avg_progress=round(sum(active) / len(active), 1) if active else None,

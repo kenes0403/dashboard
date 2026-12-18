@@ -78,6 +78,9 @@ async def test_book_pages_and_stats(client):
 
     s = (await client.get("/education/stats", params=Q)).json()
     assert s["pages_week"] == 80
+    assert s["study_days_week"] == 2  # Tue and Wed
+    # 80 of 600 pages; dragging the course to Done is not logged progress
+    assert s["percent_week"] == round(80 / 600 * 100, 1)
     assert s["pages_month"] == 80
     assert s["books_done_year"] == 0
     assert s["courses_done_year"] == 1

@@ -1633,6 +1633,10 @@ export interface components {
             books_done_year: number;
             /** Pages Week */
             pages_week: number;
+            /** Study Days Week */
+            study_days_week: number;
+            /** Percent Week */
+            percent_week: number;
             /** Pages Month */
             pages_month: number;
             /** Pages Year */

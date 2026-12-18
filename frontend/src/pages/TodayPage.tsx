@@ -476,6 +476,7 @@ export function TodayPage() {
   const events = useEvents(start.toISOString(), addDays(start, 1).toISOString());
   const [draft, setDraft] = useState<Draft | null>(null);
   const s = summary.data;
+  const learn = useEducationStats(today).data;
 
   const first = (me.data?.name ?? "").split(" ")[0];
   const habitsLeft = s ? s.habits_due - s.habits_done : 0;
@@ -530,7 +531,7 @@ export function TodayPage() {
                 {Math.round(progress * 100)}%
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
               <Stat
                 label="Habits"
                 value={s ? `${s.habits_done}/${s.habits_due}` : "—"}
@@ -550,6 +551,17 @@ export function TodayPage() {
                 sub="logged"
               />
               <Stat
+                label="Learning, week"
+                value={learn ? `+${Math.round(learn.percent_week)}%` : "—"}
+                sub={
+                  !learn
+                    ? undefined
+                    : learn.pages_week
+                      ? `${Math.round(learn.pages_week)} pages`
+                      : `${learn.study_days_week} study days`
+                }
+              />
+              <Stat
                 label="Due"
                 value={s ? s.tasks.length : "—"}
                 sub={
@@ -562,12 +574,14 @@ export function TodayPage() {
       </section>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Agenda onNew={newEvent} onOpen={(e) => setDraft({ mode: "edit", event: e })} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <Agenda onNew={newEvent} onOpen={(e) => setDraft({ mode: "edit", event: e })} />
+          <Learning />
+        </div>
         <div className="flex flex-col gap-5">
           <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />
           <Habits />
           <Metrics />
-          <Learning />
         </div>
       </div>
 
