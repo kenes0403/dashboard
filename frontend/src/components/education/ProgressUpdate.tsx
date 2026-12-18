@@ -18,6 +18,9 @@ const STEPS: Record<string, number[]> = {
   hours: [0.5, 1, 2],
 };
 
+/** Steps back: one big (e.g. −10 pages), one small (−1). */
+const backSteps = (unit: string) => [...new Set([STEPS[unit]?.[0] ?? 1, 1])];
+
 /** "Where am I now?": page number, percent, lessons… Saves on submit. */
 export function ProgressUpdate({ r, compact }: { r: LearningResource; compact?: boolean }) {
   const setProgress = useSetProgress();
@@ -26,9 +29,11 @@ export function ProgressUpdate({ r, compact }: { r: LearningResource; compact?: 
   const cap = r.unit === "%" ? 100 : r.total;
 
   const save = (value: number) => {
-    if (Number.isNaN(value) || value < 0) return;
+    if (Number.isNaN(value)) return;
+    const v = Math.max(0, cap ? Math.min(value, cap) : value);
+    if (v === r.progress) return setOpen(false);
     setProgress.mutate(
-      { id: r.id, value: cap ? Math.min(value, cap) : value, before: r.status },
+      { id: r.id, value: v, before: r.status },
       { onSuccess: () => setOpen(false) },
     );
   };
@@ -64,10 +69,11 @@ export function ProgressUpdate({ r, compact }: { r: LearningResource; compact?: 
         className="w-64"
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         <form onSubmit={submit} className="grid gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor={`p-${r.id}`} className="capitalize">
+            <Label htmlFor={`p-${r.id}`} className="first-letter:uppercase">
               {label}
             </Label>
             <div className="flex items-center gap-2">
@@ -124,6 +130,37 @@ export function ProgressUpdate({ r, compact }: { r: LearningResource; compact?: 
               </Button>
             ) : null}
           </div>
+          {r.progress > 0 && (
+            <div className="grid gap-1.5 border-t pt-2.5">
+              <span className="text-xs text-muted-foreground">
+                Went too far? Type a lower number above, or step back:
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {backSteps(r.unit).map((s) => (
+                  <Button
+                    key={s}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => save(r.progress - s)}
+                  >
+                    −{s}
+                    {r.unit === "%" ? "%" : ""}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-xs text-destructive"
+                  onClick={() => save(0)}
+                >
+                  Reset to 0
+                </Button>
+              </div>
+            </div>
+          )}
           <Button type="submit" size="sm" disabled={setProgress.isPending}>
             Save
           </Button>

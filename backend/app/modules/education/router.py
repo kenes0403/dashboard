@@ -364,8 +364,9 @@ async def stats(
         )
     ).all()
 
+    # net of roll-backs: reading 20 pages and stepping back to page 1 counts as 1
     def pages(since: date) -> float:
-        return sum(a for rid, d, a in logs if d >= since and by_id[rid].unit == "pages" and a > 0)
+        return max(0.0, sum(a for rid, d, a in logs if d >= since and by_id[rid].unit == "pages"))
 
     year_start = day.replace(month=1, day=1)
     done_year = [r for r in items if r.finished_on and year_start <= r.finished_on <= day]
@@ -399,7 +400,7 @@ async def stats(
         books_done_year=sum(r.kind == "book" for r in done_year),
         pages_week=pages(monday),
         study_days_week=sum(monday <= d <= day for d in studied),
-        percent_week=round(sum(gained(rid, a) for rid, d, a in logs if d >= monday and a > 0), 1),
+        percent_week=round(max(0.0, sum(gained(rid, a) for rid, d, a in logs if d >= monday)), 1),
         pages_month=pages(day.replace(day=1)),
         pages_year=pages(year_start),
         avg_progress=round(sum(active) / len(active), 1) if active else None,
