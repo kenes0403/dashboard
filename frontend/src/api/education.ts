@@ -6,6 +6,7 @@ import { todayISO } from "@/lib/dates";
 import {
   api,
   unwrap,
+  type LearningBulkIn,
   type LearningResource,
   type LearningResourceIn,
   type LearningResourcePatch,
@@ -66,6 +67,22 @@ export function useSaveResource() {
     },
     onSuccess: (r, { id }) => {
       if (!id) toast.success(`“${r.title}” added`);
+      return refresh();
+    },
+  });
+}
+
+export function useBulkAdd() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (body: LearningBulkIn) =>
+      unwrap(await api.POST("/education/resources/bulk", { body })),
+    onSuccess: (added) => {
+      toast.success(
+        added.length
+          ? `Added ${added.length} ${added.length === 1 ? "resource" : "resources"}`
+          : "Nothing new: those are already on your list",
+      );
       return refresh();
     },
   });

@@ -142,3 +142,45 @@ export function SortableResourceCard({
     </div>
   );
 }
+
+/** One-line row for the library, where dozens of saved courses sit. */
+export function SortableResourceRow({
+  r,
+  onOpen,
+}: {
+  r: LearningResource;
+  onOpen: (r: LearningResource) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: r.id,
+  });
+  const kind = kindOf(r.kind);
+  const color = seriesVar(kind.color);
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...attributes}
+      {...listeners}
+      aria-label={r.title}
+      onClick={() => onOpen(r)}
+      onKeyDown={(e) => {
+        listeners?.onKeyDown?.(e);
+        if (e.key === "Enter" && !e.defaultPrevented) onOpen(r);
+      }}
+      title={[r.title, r.platform, r.category].filter(Boolean).join(" · ")}
+      className={cn(
+        "flex cursor-grab touch-manipulation items-center gap-2 rounded-lg border border-border/60 bg-card px-2 py-1.5 text-sm outline-none select-none hover:border-primary/30 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+        isDragging && "border-dashed border-primary/40 bg-primary/5 opacity-50",
+      )}
+    >
+      <kind.icon className="size-3.5 shrink-0" style={{ color }} />
+      <span className="min-w-0 flex-1 truncate">{r.title}</span>
+      {r.platform && (
+        <span className="max-w-20 shrink-0 truncate text-[11px] text-muted-foreground">
+          {r.platform}
+        </span>
+      )}
+    </div>
+  );
+}

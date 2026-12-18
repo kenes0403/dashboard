@@ -130,8 +130,8 @@ export function EducationStatsRow({ s }: { s: EducationStats }) {
           value={s.in_progress}
           hint={
             s.avg_progress !== null
-              ? `avg ${Math.round(s.avg_progress)}% · ${s.backlog} to learn`
-              : `${s.backlog} to learn`
+              ? `avg ${Math.round(s.avg_progress)}% · ${s.backlog + s.shelf} waiting`
+              : `${s.backlog + s.shelf} waiting`
           }
         />
         <Tile

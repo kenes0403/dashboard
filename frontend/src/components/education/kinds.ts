@@ -28,6 +28,10 @@ export const COLUMNS: { status: LearningStatus; label: string; empty: string }[]
   { status: "done", label: "Done", empty: "Finished courses and books land here" },
 ];
 
+/** The library sits outside the board; a card can be moved there and back. */
+export const LIBRARY = { status: "shelf" as LearningStatus, label: "Library" };
+export const ALL_COLUMNS = [LIBRARY, ...COLUMNS];
+
 export const UNITS: { value: LearningUnit; label: string }[] = [
   { value: "%", label: "Percent" },
   { value: "pages", label: "Pages" },

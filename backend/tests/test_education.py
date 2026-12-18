@@ -113,3 +113,36 @@ async def test_patch_validation_and_ownership(client):
     assert ok.json()["category"] is None
     assert ok.json()["status"] == "in_progress"
     assert (await client.patch("/education/resources/999999", json={})).status_code == 404
+
+
+async def test_library_and_bulk_add(client):
+    await _clear(client)
+    await client.post("/education/resources", json={"title": "Docker Mastery"})
+    r = await client.post(
+        "/education/resources/bulk",
+        json={
+            "titles": ["- Helm Deep Dive", "", "Docker mastery", "Istio Basics", "Helm Deep Dive"],
+            "platform": "Udemy",
+            "category": "Kubernetes",
+        },
+    )
+    added = r.json()
+    # blank lines, duplicates and titles already on the board are skipped
+    assert [x["title"] for x in added] == ["Helm Deep Dive", "Istio Basics"]
+    assert all(x["status"] == "shelf" and x["platform"] == "Udemy" for x in added)
+    assert [x["position"] for x in added] == [0, 1]
+
+    # the library is not "started"; first progress pulls a course onto the board
+    helm = added[0]
+    assert helm["started_on"] is None
+    r = (await client.put(f"/education/resources/{helm['id']}/progress", json={"value": 5})).json()
+    assert r["status"] == "in_progress"
+
+    # drag back to the library
+    r = await client.post(
+        f"/education/resources/{helm['id']}/move", json={"status": "shelf", "index": 0}
+    )
+    assert r.json()["status"] == "shelf"
+    s = (await client.get("/education/stats")).json()
+    assert s["shelf"] == 2
+    assert s["backlog"] == 1

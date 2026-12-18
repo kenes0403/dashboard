@@ -110,3 +110,4 @@ export type LearningStatus = S["ResourceOut"]["status"];
 export type LearningKind = S["ResourceOut"]["kind"];
 export type LearningUnit = S["ResourceOut"]["unit"];
 export type EducationStats = S["EducationStats"];
+export type LearningBulkIn = S["BulkIn"];

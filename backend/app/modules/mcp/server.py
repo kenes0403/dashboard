@@ -55,7 +55,8 @@ mcp = MCPServer(
         "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
-        "books and other study resources (To learn, In progress, Done) with progress."
+        "books and other study resources (To learn = backlog, In progress, Done) with progress; "
+        "status shelf is the Library, a hidden list of saved courses."
     ),
 )
 
@@ -329,7 +330,7 @@ async def delete_reminder(ctx: Context, reminder_id: int) -> str:
 # ------------------------------------------------------------------ education
 
 LearnKind = Literal["course", "book", "video", "article", "docs", "lab", "other"]
-LearnStatus = Literal["backlog", "in_progress", "done"]
+LearnStatus = Literal["shelf", "backlog", "in_progress", "done"]
 LearnUnit = Literal["%", "pages", "lessons", "chapters", "hours", "videos"]
 
 

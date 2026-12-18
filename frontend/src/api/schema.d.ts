@@ -547,6 +547,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/education/resources/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Create
+         * @description Add a pasted list; blank lines and titles already on the board are skipped.
+         */
+        post: operations["bulk_create_education_resources_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/education/resources/{rid}": {
         parameters: {
             query?: never;
@@ -1449,6 +1469,30 @@ export interface components {
             /** Overdue Tasks */
             overdue_tasks: number;
         };
+        /**
+         * BulkIn
+         * @description Many resources at once, one title per line, sharing type, platform and topic.
+         */
+        BulkIn: {
+            /** Titles */
+            titles: string[];
+            /**
+             * Kind
+             * @default course
+             * @enum {string}
+             */
+            kind?: "course" | "book" | "video" | "article" | "docs" | "lab" | "other";
+            /** Platform */
+            platform?: string | null;
+            /** Category */
+            category?: string | null;
+            /**
+             * Status
+             * @default shelf
+             * @enum {string}
+             */
+            status?: "shelf" | "backlog" | "in_progress" | "done";
+        };
         /** CalEventIn */
         CalEventIn: {
             /**
@@ -1625,6 +1669,8 @@ export interface components {
             in_progress: number;
             /** Backlog */
             backlog: number;
+            /** Shelf */
+            shelf: number;
             /** Done */
             done: number;
             /** Courses Done Year */
@@ -1930,7 +1976,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "backlog" | "in_progress" | "done";
+            status: "shelf" | "backlog" | "in_progress" | "done";
             /** Index */
             index: number;
         };
@@ -2242,7 +2288,7 @@ export interface components {
              * @default backlog
              * @enum {string}
              */
-            status?: "backlog" | "in_progress" | "done";
+            status?: "shelf" | "backlog" | "in_progress" | "done";
             /**
              * Progress
              * @default 0
@@ -2282,7 +2328,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "backlog" | "in_progress" | "done";
+            status: "shelf" | "backlog" | "in_progress" | "done";
             /** Position */
             position: number;
             /** Progress */
@@ -2318,7 +2364,7 @@ export interface components {
             /** Notes */
             notes?: string | null;
             /** Status */
-            status?: ("backlog" | "in_progress" | "done") | null;
+            status?: ("shelf" | "backlog" | "in_progress" | "done") | null;
             /** Total */
             total?: number | null;
             /** Unit */
@@ -4072,6 +4118,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_education_resources_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"][];
                 };
             };
             /** @description Validation Error */

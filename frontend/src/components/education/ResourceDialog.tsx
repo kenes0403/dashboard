@@ -30,7 +30,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-import { COLUMNS, KINDS, PLATFORMS, UNITS } from "./kinds";
+import { ALL_COLUMNS, KINDS, PLATFORMS, UNITS } from "./kinds";
 
 type Form = {
   title: string;
@@ -275,7 +275,7 @@ export function ResourceDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {COLUMNS.map((c) => (
+                    {ALL_COLUMNS.map((c) => (
                       <SelectItem key={c.status} value={c.status}>
                         {c.label}
                       </SelectItem>

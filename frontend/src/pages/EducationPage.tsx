@@ -1,9 +1,10 @@
-import { Plus, Search } from "lucide-react";
+import { ListPlus, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { LearningKind, LearningResource, LearningStatus } from "@/api/client";
 import { useEducationStats, useResources } from "@/api/education";
 import { EmptyState, PageHeader } from "@/components/common";
+import { BulkAddDialog } from "@/components/education/BulkAddDialog";
 import { EducationBoard } from "@/components/education/EducationBoard";
 import { EducationStatsRow, QuoteBanner } from "@/components/education/EducationHero";
 import { KINDS } from "@/components/education/kinds";
@@ -43,6 +44,7 @@ export function EducationPage() {
   const resources = useResources();
   const stats = useEducationStats();
   const [editing, setEditing] = useState<Editing>(null);
+  const [bulk, setBulk] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
   const [kind, setKind] = useState<LearningKind | null>(null);
   const [query, setQuery] = useState("");
@@ -67,9 +69,14 @@ export function EducationPage() {
         title="Education"
         description="Courses, books and everything else you're learning, with progress."
         actions={
-          <Button onClick={() => setEditing({})}>
-            <Plus /> Resource
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => setBulk(true)}>
+              <ListPlus /> Paste list
+            </Button>
+            <Button onClick={() => setEditing({})}>
+              <Plus /> Resource
+            </Button>
+          </>
         }
       />
 
@@ -82,7 +89,7 @@ export function EducationPage() {
       ) : !list.length ? (
         <EmptyState>
           Nothing here yet. Add a Udemy or KodeKloud course, a book you're reading, or a link you
-          found and want to study later.
+          found. Own lots of courses? Use “Paste list” to drop them all into the hidden Library.
         </EmptyState>
       ) : (
         <>
@@ -131,9 +138,12 @@ export function EducationPage() {
             visible={visible}
             onOpen={(r) => setEditing({ resource: r })}
             onAdd={(status) => setEditing({ status })}
+            onBulk={() => setBulk(true)}
           />
         </>
       )}
+
+      {bulk && <BulkAddDialog categories={categories} onClose={() => setBulk(false)} />}
 
       {editing && (
         <ResourceDialog
