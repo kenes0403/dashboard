@@ -13,9 +13,13 @@ import {
   useToday,
   useToggleCheck,
 } from "@/api/dashboard";
+import { useEducationStats, useResources } from "@/api/education";
 import { EventDialog, type Draft } from "@/components/calendar/EventDialog";
 import { fmtRange } from "@/components/calendar/eventUtils";
 import { ColorDot } from "@/components/common";
+import { kindOf, progressLabel } from "@/components/education/kinds";
+import { ProgressUpdate } from "@/components/education/ProgressUpdate";
+import { ProgressBar } from "@/components/education/ResourceCard";
 import { ProjectTag } from "@/components/kanban/ProjectTag";
 import { MetricQuickInput } from "@/components/metrics/MetricQuickInput";
 import { Button } from "@/components/ui/button";
@@ -407,6 +411,61 @@ function Metrics() {
   );
 }
 
+/** What I'm learning now, with one-tap progress updates. */
+function Learning() {
+  const resources = useResources();
+  const stats = useEducationStats();
+  const active = (resources.data ?? []).filter((r) => r.status === "in_progress").slice(0, 4);
+  const st = stats.data;
+  return (
+    <Panel title="Learning" action={<More to="/education">Education</More>}>
+      {st && (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[
+            ["pages this month", Math.round(st.pages_month)],
+            ["courses this year", st.courses_done_year],
+            ["books this year", st.books_done_year],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-muted/50 px-2 py-2">
+              <div className="text-lg font-semibold tabular-nums">{value}</div>
+              <div className="text-[11px] leading-tight text-muted-foreground">{label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {resources.isPending ? (
+        <Skeleton className="h-20" />
+      ) : !active.length ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing in progress.{" "}
+          <Link to="/education" className="text-primary hover:underline">
+            Pick a course or a book
+          </Link>
+        </p>
+      ) : (
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          {active.map((r) => {
+            const Icon = kindOf(r.kind).icon;
+            return (
+              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+                <div className="flex items-center gap-2 text-sm">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{r.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {progressLabel(r)}
+                  </span>
+                  <ProgressUpdate r={r} compact />
+                </div>
+                <ProgressBar r={r} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 export function TodayPage() {
   const now = useNow();
   const today = todayISO();
@@ -508,6 +567,7 @@ export function TodayPage() {
           <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />
           <Habits />
           <Metrics />
+          <Learning />
         </div>
       </div>
 

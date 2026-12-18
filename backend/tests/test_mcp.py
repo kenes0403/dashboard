@@ -179,3 +179,24 @@ async def test_tool_reminders(client):
         assert len(await m.call("list_reminders")) == 2
         for x in (r, once):
             await m.call("delete_reminder", reminder_id=x["id"])
+
+
+async def test_tool_learning(client):
+    from app.modules.mcp.server import session_manager_run
+
+    token = (await client.post("/tokens", json={"name": "edu"})).json()["token"]
+    async with session_manager_run():
+        m = Mcp(client, token)
+        book = await m.call(
+            "add_learning_resource",
+            title="The Phoenix Project",
+            kind="book",
+            unit="pages",
+            total=400,
+        )
+        assert book["status"] == "backlog"
+        r = await m.call("update_learning_progress", resource_id=book["id"], value=100)
+        assert r["status"] == "in_progress" and r["percent"] == 25
+        mine = await m.call("list_learning", status="in_progress")
+        assert book["id"] in [x["id"] for x in mine]
+        assert "url" in await m.error("add_learning_resource", title="x", url="nope")

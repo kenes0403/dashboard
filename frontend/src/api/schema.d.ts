@@ -529,6 +529,96 @@ export interface paths {
         patch: operations["update_todo_dashboard_todos__todo_id__patch"];
         trace?: never;
     };
+    "/education/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Resources */
+        get: operations["list_resources_education_resources_get"];
+        put?: never;
+        /** Create Resource */
+        post: operations["create_resource_education_resources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/resources/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Resource */
+        delete: operations["delete_resource_education_resources__rid__delete"];
+        options?: never;
+        head?: never;
+        /** Update Resource */
+        patch: operations["update_resource_education_resources__rid__patch"];
+        trace?: never;
+    };
+    "/education/resources/{rid}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Resource */
+        post: operations["move_resource_education_resources__rid__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/resources/{rid}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Progress
+         * @description Where I am now (page 120, 42 %); logs the step and moves the card if it starts or ends.
+         */
+        put: operations["set_progress_education_resources__rid__progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stats */
+        get: operations["stats_education_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scripts": {
         parameters: {
             query?: never;
@@ -1176,6 +1266,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityDay */
+        ActivityDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Pages */
+            pages: number;
+            /** Sessions */
+            sessions: number;
+        };
         /** ApplicationIn */
         ApplicationIn: {
             /** Company */
@@ -1517,6 +1619,33 @@ export interface components {
             /** Job Id */
             job_id: number;
         };
+        /** EducationStats */
+        EducationStats: {
+            /** In Progress */
+            in_progress: number;
+            /** Backlog */
+            backlog: number;
+            /** Done */
+            done: number;
+            /** Courses Done Year */
+            courses_done_year: number;
+            /** Books Done Year */
+            books_done_year: number;
+            /** Pages Week */
+            pages_week: number;
+            /** Pages Month */
+            pages_month: number;
+            /** Pages Year */
+            pages_year: number;
+            /** Avg Progress */
+            avg_progress: number | null;
+            /** Study Streak */
+            study_streak: number;
+            /** Best Study Streak */
+            best_study_streak: number;
+            /** Days */
+            days: components["schemas"]["ActivityDay"][];
+        };
         /** EndpointIn */
         EndpointIn: {
             /** Endpoint */
@@ -1791,6 +1920,16 @@ export interface components {
             /** Habit Id */
             habit_id?: number | null;
         };
+        /** MoveIn */
+        MoveIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "backlog" | "in_progress" | "done";
+            /** Index */
+            index: number;
+        };
         /** Prefs */
         Prefs: {
             /**
@@ -2001,6 +2140,11 @@ export interface components {
             /** Done */
             done: number;
         };
+        /** ProgressIn */
+        ProgressIn: {
+            /** Value */
+            value: number;
+        };
         /** PushConfig */
         PushConfig: {
             /** Public Key */
@@ -2068,6 +2212,113 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ResourceIn */
+        ResourceIn: {
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @default course
+             * @enum {string}
+             */
+            kind?: "course" | "book" | "video" | "article" | "docs" | "lab" | "other";
+            /** Category */
+            category?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Author */
+            author?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Status
+             * @default backlog
+             * @enum {string}
+             */
+            status?: "backlog" | "in_progress" | "done";
+            /**
+             * Progress
+             * @default 0
+             */
+            progress?: number;
+            /** Total */
+            total?: number | null;
+            /**
+             * Unit
+             * @default %
+             * @enum {string}
+             */
+            unit?: "%" | "pages" | "lessons" | "chapters" | "hours" | "videos";
+        };
+        /** ResourceOut */
+        ResourceOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "course" | "book" | "video" | "article" | "docs" | "lab" | "other";
+            /** Category */
+            category: string | null;
+            /** Platform */
+            platform: string | null;
+            /** Author */
+            author: string | null;
+            /** Url */
+            url: string | null;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "backlog" | "in_progress" | "done";
+            /** Position */
+            position: number;
+            /** Progress */
+            progress: number;
+            /** Total */
+            total: number | null;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "%" | "pages" | "lessons" | "chapters" | "hours" | "videos";
+            /** Percent */
+            percent: number | null;
+            /** Started On */
+            started_on: string | null;
+            /** Finished On */
+            finished_on: string | null;
+        };
+        /** ResourcePatch */
+        ResourcePatch: {
+            /** Title */
+            title?: string | null;
+            /** Kind */
+            kind?: ("course" | "book" | "video" | "article" | "docs" | "lab" | "other") | null;
+            /** Category */
+            category?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Author */
+            author?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Status */
+            status?: ("backlog" | "in_progress" | "done") | null;
+            /** Total */
+            total?: number | null;
+            /** Unit */
+            unit?: ("%" | "pages" | "lessons" | "chapters" | "hours" | "videos") | null;
         };
         /** RoundIn */
         RoundIn: {
@@ -3762,6 +4013,232 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_resources_education_resources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"][];
+                };
+            };
+        };
+    };
+    create_resource_education_resources_post: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_resource_education_resources__rid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_resource_education_resources__rid__patch: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourcePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_resource_education_resources__rid__move_post: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_progress_education_resources__rid__progress_put: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_education_stats_get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EducationStats"];
                 };
             };
             /** @description Validation Error */

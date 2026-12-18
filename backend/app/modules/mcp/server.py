@@ -37,6 +37,7 @@ from app.modules.dashboard.schemas import (
     TodoOut,
     TodoPatch,
 )
+from app.modules.education import router as edu
 from app.modules.interviews import router as iv
 from app.modules.mcp.models import ApiToken
 from app.modules.mcp.tokens import hash_token
@@ -53,7 +54,8 @@ mcp = MCPServer(
         "moving an application to interview/offer creates an interview card with an AI "
         "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
-        "notifications to the user's phone at a local time."
+        "notifications to the user's phone at a local time. Education is a board of courses, "
+        "books and other study resources (To learn, In progress, Done) with progress."
     ),
 )
 
@@ -322,6 +324,77 @@ async def delete_reminder(ctx: Context, reminder_id: int) -> str:
     async with _session(ctx) as (db, user):
         await rem.delete_reminder(rid=reminder_id, user=user, db=db)
         return "deleted"
+
+
+# ------------------------------------------------------------------ education
+
+LearnKind = Literal["course", "book", "video", "article", "docs", "lab", "other"]
+LearnStatus = Literal["backlog", "in_progress", "done"]
+LearnUnit = Literal["%", "pages", "lessons", "chapters", "hours", "videos"]
+
+
+@mcp.tool()
+async def list_learning(
+    ctx: Context, status: LearnStatus | None = None, category: str | None = None
+) -> list[dict[str, Any]]:
+    """Learning resources on the Education board (courses, books, videos...) with progress:
+    `percent` done, or `progress` of `total` in `unit` (e.g. page 120 of 320)."""
+    async with _session(ctx) as (db, user):
+        rows = await edu.list_resources(user=user, db=db)
+        return [
+            r.model_dump(mode="json")
+            for r in rows
+            if (status is None or r.status == status)
+            and (category is None or (r.category or "").lower() == category.lower())
+        ]
+
+
+@mcp.tool()
+async def add_learning_resource(
+    ctx: Context,
+    title: str,
+    kind: LearnKind = "course",
+    category: str | None = None,
+    platform: str | None = None,
+    url: str | None = None,
+    author: str | None = None,
+    unit: LearnUnit = "%",
+    total: float | None = None,
+    notes: str | None = None,
+    status: LearnStatus = "backlog",
+) -> dict[str, Any]:
+    """Add a course, book or other study resource to the Education board. Courses track
+    percent (unit "%"); for a book use unit "pages" and total = number of pages.
+    `category` is the topic (Kubernetes, AWS...); `platform` is where it lives
+    (Udemy, KodeKloud...)."""
+    async with _session(ctx) as (db, user):
+        try:
+            body = edu.ResourceIn(
+                title=title,
+                kind=kind,
+                category=category,
+                platform=platform,
+                url=url,  # type: ignore[arg-type]
+                author=author,
+                unit=unit,
+                total=total,
+                notes=notes,
+                status=status,
+            )
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        r = await edu.create_resource(body=body, user=user, db=db)
+        return r.model_dump(mode="json")
+
+
+@mcp.tool()
+async def update_learning_progress(ctx: Context, resource_id: int, value: float) -> dict[str, Any]:
+    """Set where the user is now: percent for courses, page number for books, etc.
+    Reaching the total moves it to Done; the first progress moves it to In progress."""
+    async with _session(ctx) as (db, user):
+        body = edu.ProgressIn(value=value)
+        r = await edu.set_progress(rid=resource_id, body=body, user=user, db=db)
+        return r.model_dump(mode="json")
 
 
 # ------------------------------------------------------------------ job applications

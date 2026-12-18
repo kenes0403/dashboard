@@ -3,6 +3,7 @@ import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { CalendarPage } from "@/pages/CalendarPage";
+import { EducationPage } from "@/pages/EducationPage";
 import { HabitsPage } from "@/pages/HabitsPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
 import { PrepPage } from "@/pages/PrepPage";
@@ -45,6 +46,7 @@ const routeTree = rootRoute.addChildren([
   page("/habits", HabitsPage),
   page("/tasks", ProjectsPage),
   page("/tasks/$boardId", BoardPage),
+  page("/education", EducationPage),
   moved("/productivity", "focus"),
   page("/applications", ApplicationsPage),
   interviewsRoute,

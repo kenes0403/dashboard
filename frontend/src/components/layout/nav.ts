@@ -1,4 +1,5 @@
 import {
+  BookOpenCheck,
   Briefcase,
   CalendarDays,
   ClipboardList,
@@ -17,6 +18,7 @@ export const NAV_GROUPS = [
       { to: "/calendar", label: "Calendar", icon: CalendarDays },
       { to: "/habits", label: "Habits & metrics", icon: Flame },
       { to: "/tasks", label: "Projects", icon: ListTodo },
+      { to: "/education", label: "Education", icon: BookOpenCheck },
     ],
   },
   {

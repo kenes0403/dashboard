@@ -14,6 +14,7 @@ from app.modules.dashboard.models import (
     QuickTodo,
     Task,
 )
+from app.modules.education.models import LearningLog, LearningResource
 from app.modules.google.models import GoogleAccount
 from app.modules.interviews.models import CandidateProfile, InterviewProcess, InterviewRound
 from app.modules.mcp.models import ApiToken
@@ -33,6 +34,8 @@ __all__ = [
     "CandidateProfile",
     "InterviewProcess",
     "InterviewRound",
+    "LearningLog",
+    "LearningResource",
     "GoogleAccount",
     "PrepProgress",
     "PushPrefs",
