@@ -128,6 +128,9 @@ export function SortableResourceCard({
       aria-label={r.title}
       onClick={() => onOpen(r)}
       onKeyDown={(e) => {
+        // only keys on the card itself: Enter/Space inside the progress popover, a link or
+        // a button must not pick the card up for a keyboard drag
+        if (e.target !== e.currentTarget) return;
         listeners?.onKeyDown?.(e);
         if (e.key === "Enter" && !e.defaultPrevented) onOpen(r);
       }}
@@ -165,6 +168,9 @@ export function SortableResourceRow({
       aria-label={r.title}
       onClick={() => onOpen(r)}
       onKeyDown={(e) => {
+        // only keys on the card itself: Enter/Space inside the progress popover, a link or
+        // a button must not pick the card up for a keyboard drag
+        if (e.target !== e.currentTarget) return;
         listeners?.onKeyDown?.(e);
         if (e.key === "Enter" && !e.defaultPrevented) onOpen(r);
       }}
