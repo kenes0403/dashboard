@@ -4,7 +4,9 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { CalendarPage } from "@/pages/CalendarPage";
 import { EducationPage } from "@/pages/EducationPage";
+import { FinancePage } from "@/pages/FinancePage";
 import { HabitsPage } from "@/pages/HabitsPage";
+import { HealthPage } from "@/pages/HealthPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
 import { PrepPage } from "@/pages/PrepPage";
 import { ScriptsPage } from "@/pages/ScriptsPage";
@@ -47,6 +49,8 @@ const routeTree = rootRoute.addChildren([
   page("/tasks", ProjectsPage),
   page("/tasks/$boardId", BoardPage),
   page("/education", EducationPage),
+  page("/health", HealthPage),
+  page("/finance", FinancePage),
   moved("/productivity", "focus"),
   page("/applications", ApplicationsPage),
   interviewsRoute,

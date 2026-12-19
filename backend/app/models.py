@@ -15,7 +15,9 @@ from app.modules.dashboard.models import (
     Task,
 )
 from app.modules.education.models import LearningLog, LearningResource
+from app.modules.finance.models import FinanceSettings, Transaction, WishItem
 from app.modules.google.models import GoogleAccount
+from app.modules.health.models import HealthFile, HealthRecord, WeightEntry, Workout
 from app.modules.interviews.models import CandidateProfile, InterviewProcess, InterviewRound
 from app.modules.mcp.models import ApiToken
 from app.modules.prep.models import PrepProgress
@@ -37,6 +39,13 @@ __all__ = [
     "LearningLog",
     "LearningResource",
     "GoogleAccount",
+    "FinanceSettings",
+    "Transaction",
+    "WishItem",
+    "HealthFile",
+    "HealthRecord",
+    "WeightEntry",
+    "Workout",
     "PrepProgress",
     "PushPrefs",
     "QuickTodo",

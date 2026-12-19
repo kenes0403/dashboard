@@ -1,4 +1,4 @@
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, addMonths, format, parseISO } from "date-fns";
 import { enUS } from "date-fns/locale";
 
 /** Calendar day in the browser's local time zone, as the API expects (YYYY-MM-DD). */
@@ -19,3 +19,10 @@ export function dateRange(start: string, end: string): string[] {
   for (let d = parseISO(start); iso(d) <= end; d = addDays(d, 1)) out.push(iso(d));
   return out;
 }
+
+/** Calendar month as YYYY-MM. */
+export const monthISO = (d = new Date()) => format(d, "yyyy-MM");
+export const shiftMonth = (m: string, n: number) => monthISO(addMonths(parseISO(`${m}-01`), n));
+export const fmtMonth = (m: string) => format(parseISO(`${m}-01`), "MMMM yyyy", { locale: enUS });
+export const fmtMonthShort = (m: string) => format(parseISO(`${m}-01`), "MMM", { locale: enUS });
+export const fmtDate = (s: string) => format(parseISO(s), "MMM d, yyyy", { locale: enUS });
