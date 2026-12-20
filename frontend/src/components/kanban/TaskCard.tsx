@@ -122,6 +122,8 @@ export function SortableTaskCard({
       {...listeners}
       onClick={() => !temp && onOpen(task)}
       onKeyDown={(e) => {
+        // keys inside the card (e.g. Enter on "mark as done") must not start a keyboard drag
+        if (e.target !== e.currentTarget) return;
         listeners?.onKeyDown?.(e);
         if (e.key === "Enter" && !e.defaultPrevented && !temp) onOpen(task);
       }}

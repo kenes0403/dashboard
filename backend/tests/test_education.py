@@ -146,3 +146,29 @@ async def test_library_and_bulk_add(client):
     s = (await client.get("/education/stats")).json()
     assert s["shelf"] == 2
     assert s["backlog"] == 1
+
+
+async def test_roll_back_progress(client):
+    await _clear(client)
+    book = (
+        await client.post(
+            "/education/resources",
+            params=Q,
+            json={"title": "Kubernetes Interview", "kind": "book", "unit": "pages", "total": 500},
+        )
+    ).json()
+    url = f"/education/resources/{book['id']}/progress"
+    yesterday = {"today": str(DAY - timedelta(days=1))}
+    await client.put(url, params=yesterday, json={"value": 20})
+    # oops: actually on page 1
+    r = (await client.put(url, params=Q, json={"value": 1})).json()
+    assert r["progress"] == 1
+    assert r["status"] == "in_progress"
+    s = (await client.get("/education/stats", params=Q)).json()
+    assert s["pages_week"] == 1
+    assert s["percent_week"] == round(1 / 500 * 100, 1)
+    # back to zero is allowed and never makes the totals negative
+    r = (await client.put(url, params=Q, json={"value": 0})).json()
+    assert r["progress"] == 0
+    s = (await client.get("/education/stats", params=Q)).json()
+    assert s["pages_week"] == 0
