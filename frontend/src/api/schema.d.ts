@@ -322,6 +322,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/habits/{habit_id}/count/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Habit Count
+         * @description Log how many of a quota were done that day; the habit is done once it hits the target.
+         */
+        put: operations["set_habit_count_dashboard_habits__habit_id__count__day__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/boards": {
         parameters: {
             query?: never;
@@ -1322,6 +1342,13 @@ export interface components {
             status?: "applied" | "interview" | "offer" | "rejected" | "withdrawn";
             /** Notes */
             notes?: string | null;
+            /** Track */
+            track?: ("devops" | "support") | null;
+            /**
+             * Custom Resume
+             * @default false
+             */
+            custom_resume?: boolean;
         };
         /** ApplicationOut */
         ApplicationOut: {
@@ -1356,6 +1383,13 @@ export interface components {
             notes: string | null;
             /** Source */
             source: string;
+            /**
+             * Track
+             * @enum {string}
+             */
+            track: "devops" | "support";
+            /** Custom Resume */
+            custom_resume: boolean;
             /** Interview Id */
             interview_id: number | null;
             /**
@@ -1377,6 +1411,10 @@ export interface components {
             archived?: boolean | null;
             /** Notes */
             notes?: string | null;
+            /** Track */
+            track?: ("devops" | "support") | null;
+            /** Custom Resume */
+            custom_resume?: boolean | null;
         };
         /** AvailabilityOut */
         AvailabilityOut: {
@@ -1767,6 +1805,11 @@ export interface components {
              */
             date: string;
         };
+        /** HabitCountIn */
+        HabitCountIn: {
+            /** Count */
+            count: number;
+        };
         /** HabitIn */
         HabitIn: {
             /** Name */
@@ -1778,6 +1821,13 @@ export interface components {
             color?: string;
             /** Days Of Week */
             days_of_week?: number[];
+            /**
+             * Target
+             * @default 1
+             */
+            target?: number;
+            /** Source */
+            source?: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
         };
         /** HabitOut */
         HabitOut: {
@@ -1798,10 +1848,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Target */
+            target: number;
+            /** Source */
+            source: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
             /** Due Today */
             due_today: boolean;
             /** Done Today */
             done_today: boolean;
+            /** Count Today */
+            count_today: number;
             /** Current Streak */
             current_streak: number;
             /** Best Streak */
@@ -1821,6 +1877,10 @@ export interface components {
             position?: number | null;
             /** Archived */
             archived?: boolean | null;
+            /** Target */
+            target?: number | null;
+            /** Source */
+            source?: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
         };
         /**
          * HabitProgress
@@ -2686,6 +2746,10 @@ export interface components {
             habits_due: number;
             /** Habits Done */
             habits_done: number;
+            /** Quotas Due */
+            quotas_due: number;
+            /** Quotas Done */
+            quotas_done: number;
             /** Metrics Total */
             metrics_total: number;
             /** Metrics Logged */
@@ -3468,6 +3532,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_habit_count_dashboard_habits__habit_id__count__day__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                habit_id: number;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HabitCountIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -4454,7 +4552,9 @@ export interface operations {
     };
     list_applications_applications_get: {
         parameters: {
-            query?: never;
+            query?: {
+                track?: ("devops" | "support") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4468,6 +4568,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

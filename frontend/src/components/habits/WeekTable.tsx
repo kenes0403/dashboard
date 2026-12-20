@@ -37,13 +37,15 @@ function WeekCells({
           <button
             key={d}
             type="button"
-            disabled={future}
+            // a quota counted from Applications is ticked by the applications themselves
+            disabled={future || !!habit.source}
             aria-pressed={done}
             aria-label={`${habit.name}, ${fmtDay(d)}`}
-            title={fmtDay(d)}
+            title={habit.source ? `${fmtDay(d)} · counted from Applications` : fmtDay(d)}
             onClick={() => toggle.mutate({ habitId: habit.id, day: d, done: !done })}
             className={cn(
-              "flex size-8 items-center justify-center rounded-md border text-white transition disabled:opacity-30",
+              "flex size-8 items-center justify-center rounded-md border text-white transition",
+              future && "opacity-30",
               d === today && "ring-2 ring-ring/50",
               !done && (scheduled ? "bg-[var(--viz-empty)]" : "border-dashed bg-transparent"),
             )}
@@ -149,6 +151,11 @@ export function WeekTable({
                   <div className="flex items-center gap-2 font-medium">
                     <ColorDot token={h.color} />
                     {h.name}
+                    {(h.target > 1 || h.source) && (
+                      <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                        {h.count_today}/{h.target} today
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="py-2">

@@ -50,9 +50,12 @@ mcp = MCPServer(
     instructions=(
         "LifeOS is the user's personal dashboard. Projects are Trello-style boards with "
         "columns (Backlog, To do, In progress, Done) and tasks. Quick to-dos are a separate "
-        "flat checklist for small errands. Applications is the job-application tracker; "
-        "moving an application to interview/offer creates an interview card with an AI "
-        "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
+        "flat checklist for small errands. Applications is the job-application tracker with two "
+        "boards (track devops = the main DevOps/SRE search, support = a daily batch of support / "
+        "sysadmin roles) and a custom_resume flag; moving an application to interview/offer "
+        "creates an interview card with an AI company brief. Habits can be daily quotas "
+        "(must_do: e.g. apply to 10 jobs with a custom resume), counted from applications "
+        "automatically. Call list_projects / get_board first to learn ids. Dates are ISO "
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
         "books and other study resources (To learn = backlog, In progress, Done) with progress; "
@@ -231,6 +234,21 @@ async def today(ctx: Context, day: date | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def must_do(ctx: Context, day: date | None = None) -> list[dict[str, Any]]:
+    """Daily quotas ("must do" habits such as "apply to 10 jobs with a custom resume") due
+    on `day` (default today), with how many are done. Quotas with a source are counted
+    from the applications tracker automatically."""
+    async with _session(ctx) as (db, user):
+        habits = await dash.list_habits(today=day, include_archived=False, user=user, db=db)
+        return [
+            {k: h.model_dump(mode="json")[k] for k in ("id", "name", "target", "source")}
+            | {"done": h.count_today, "complete": h.done_today, "streak": h.current_streak}
+            for h in habits
+            if h.due_today and (h.target > 1 or h.source)
+        ]
+
+
+@mcp.tool()
 async def my_availability(
     ctx: Context, start: date | None = None, days: int = 7, timezone: str | None = None
 ) -> dict[str, Any]:
@@ -401,6 +419,7 @@ async def update_learning_progress(ctx: Context, resource_id: int, value: float)
 # ------------------------------------------------------------------ job applications
 
 AppStatus = Literal["applied", "interview", "offer", "rejected", "withdrawn"]
+Track = Literal["devops", "support"]
 
 
 def _app(a: Any) -> dict[str, Any]:
@@ -415,12 +434,14 @@ async def list_applications(
     ctx: Context,
     status: AppStatus | None = None,
     search: str | None = None,
+    track: Track | None = None,
     include_archived: bool = False,
     limit: int = 50,
 ) -> dict[str, Any]:
-    """Job applications, newest first. Filter by status and/or a company/title substring."""
+    """Job applications, newest first. Filter by status, track (devops = DevOps/SRE search,
+    support = support / sysadmin roles) and/or a company/title substring."""
     async with _session(ctx) as (db, user):
-        rows = await apps.list_applications(user=user, db=db)
+        rows = await apps.list_applications(track=track, user=user, db=db)
         q = (search or "").casefold()
         hits = [
             a
@@ -444,8 +465,12 @@ async def add_application(
     applied_on: date | None = None,
     status: AppStatus = "applied",
     notes: str | None = None,
+    track: Track | None = None,
+    custom_resume: bool = False,
 ) -> dict[str, Any]:
-    """Add a job application. Status interview/offer also creates the interview card."""
+    """Add a job application. Status interview/offer also creates the interview card.
+    track is guessed from the title when left out (support / sysadmin titles -> support).
+    custom_resume: sent with a resume tailored to this posting (counts toward daily quotas)."""
     async with _session(ctx) as (db, user):
         body = apps.ApplicationIn(
             company=company,
@@ -457,6 +482,8 @@ async def add_application(
             applied_on=applied_on or date.today(),
             status=status,
             notes=notes,
+            track=track,
+            custom_resume=custom_resume,
         )
         return _app(await apps.create_application(body=body, user=user, db=db))
 
@@ -468,14 +495,20 @@ async def update_application(
     status: AppStatus | None = None,
     notes: str | None = None,
     archived: bool | None = None,
+    track: Track | None = None,
+    custom_resume: bool | None = None,
 ) -> dict[str, Any]:
-    """Change an application's status, notes or archived flag. Moving to interview/offer
-    creates the interview card with an AI company brief (if there is none yet)."""
-    fields: dict[str, Any] = {
-        k: v
-        for k, v in {"status": status, "notes": notes, "archived": archived}.items()
-        if v is not None
+    """Change an application's status, notes, archived flag, track or custom-resume flag.
+    Moving to interview/offer creates the interview card with an AI company brief
+    (if there is none yet)."""
+    given = {
+        "status": status,
+        "notes": notes,
+        "archived": archived,
+        "track": track,
+        "custom_resume": custom_resume,
     }
+    fields: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
     async with _session(ctx) as (db, user):
         body = apps.ApplicationPatch(**fields)
         a = await apps.update_application(aid=application_id, body=body, user=user, db=db)

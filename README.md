@@ -1,6 +1,6 @@
 # LifeOS
 
-Личный дашборд (метрики, привычки, канбан), подбор вакансий (около 15 в день), ATS-резюме в Google Docs и трекер откликов.
+Личный дашборд (метрики, привычки и ежедневные нормы Must do, проекты-канбаны, Education), подбор вакансий, ATS-резюме в Google Docs и трекер откликов с двумя досками: DevOps / SRE и Support / SysAdmin.
 
 - Архитектура, стек и хостинг: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - План, TODO и прогресс: [PLAN.md](PLAN.md)
@@ -33,7 +33,7 @@ Pre-commit: `pipx install pre-commit && pre-commit install` (до этого в�
 |---|---|
 | `db` | Postgres 16 + pgvector (данные, векторы, очередь задач) |
 | `migrate` | одноразовый: `alembic upgrade head`, после него стартуют api и worker |
-| `api` | FastAPI: auth + модули dashboard / jobs / resumes / applications |
+| `api` | FastAPI: auth + модули dashboard / applications / interviews / education / calendar / push / mcp |
 | `worker` | Procrastinate: фоновые и cron-задачи (сбор вакансий, скоринг, резюме) |
 | `web` | Caddy: статика SPA, `/api` → api, автоматический HTTPS в проде |
 
