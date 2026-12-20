@@ -174,6 +174,21 @@ export function useToggleCheck() {
   });
 }
 
+/** Log how many of a quota habit were done that day (hand-counted quotas only). */
+export function useSetHabitCount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ habitId, day, count }: { habitId: number; day: string; count: number }) =>
+      unwrap(
+        await api.PUT("/dashboard/habits/{habit_id}/count/{day}", {
+          params: { path: { habit_id: habitId, day } },
+          body: { count },
+        }),
+      ),
+    onSuccess: () => invalidate(qc, "habits", "checks", "today", "progress"),
+  });
+}
+
 // ------------------------------ kanban ------------------------------
 
 /** Projects (boards) with open / done / overdue counts. */

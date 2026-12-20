@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 import { Burst, StreakFlame } from "./GameBits";
 import { xpForCheck } from "./gamify";
+import { isQuota } from "./quota";
+import { QuotaTile } from "./QuotaTile";
 
 type Props = {
   habits: Habit[];
@@ -27,6 +29,8 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
   const done = due.filter((h) => h.done_today).length;
   const perfect = due.length > 0 && done === due.length;
   const ordered = [...due, ...habits.filter((h) => !h.due_today)];
+  const quotas = ordered.filter(isQuota);
+  const plain = ordered.filter((h) => !isQuota(h));
 
   return (
     <Card className="gap-4">
@@ -60,8 +64,20 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
             </div>
           </div>
         )}
+        {quotas.length > 0 && (
+          <div className="grid gap-2">
+            <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Must do
+            </div>
+            <div className="grid items-start gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[repeat(3,minmax(0,1fr))]">
+              {quotas.map((h) => (
+                <QuotaTile key={h.id} habit={h} today={today} />
+              ))}
+            </div>
+          </div>
+        )}
         <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {ordered.map((h) => (
+          {plain.map((h) => (
             <HabitTile
               key={h.id}
               habit={h}

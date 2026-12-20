@@ -97,6 +97,7 @@ export type Application = S["ApplicationOut"];
 export type ApplicationIn = S["ApplicationIn"];
 export type ApplicationPatch = S["ApplicationPatch"];
 export type AppStatus = S["ApplicationOut"]["status"];
+export type AppTrack = S["ApplicationOut"]["track"];
 export type ImportResult = S["ImportOut"];
 export type InterviewRoundIn = S["RoundIn"];
 export type InterviewRoundPatch = S["RoundPatch"];

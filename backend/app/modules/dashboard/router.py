@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.auth.deps import current_user
 from app.auth.models import User
 from app.db import get_session
-from app.modules.dashboard import services
+from app.modules.dashboard import quota, services
 from app.modules.dashboard.models import (
     Board,
     BoardColumn,
@@ -41,6 +41,7 @@ from app.modules.dashboard.schemas import (
     EntryOut,
     EntrySaved,
     HabitCheckOut,
+    HabitCountIn,
     HabitIn,
     HabitOut,
     HabitPatch,
@@ -246,7 +247,12 @@ async def delete_entry(
 # =============================== Habits ===============================
 
 
-def _habit_out(habit: Habit, checks: set[date], today: date) -> HabitOut:
+def is_quota(habit: Habit) -> bool:
+    """A "must do": needs several a day, or is counted from the applications tracker."""
+    return habit.target > 1 or habit.source is not None
+
+
+def _habit_out(habit: Habit, checks: set[date], today: date, count: int) -> HabitOut:
     return HabitOut(
         id=habit.id,
         name=habit.name,
@@ -255,12 +261,21 @@ def _habit_out(habit: Habit, checks: set[date], today: date) -> HabitOut:
         position=habit.position,
         archived=habit.archived,
         created_at=habit.created_at,
+        target=habit.target,
+        source=habit.source,  # type: ignore[arg-type]
         due_today=services.is_due(today, habit.days_of_week),
         done_today=today in checks,
+        count_today=count,
         current_streak=services.current_streak(checks, habit.days_of_week, today),
         best_streak=services.best_streak(checks, habit.days_of_week),
         total_checks=len(checks),
     )
+
+
+async def _habits_out(db: AsyncSession, habits: list[Habit], today: date) -> list[HabitOut]:
+    checks = await _checks_by_habit(db, [h.id for h in habits])
+    counts = await quota.counts_on(db, habits, today)
+    return [_habit_out(h, checks[h.id], today, counts[h.id]) for h in habits]
 
 
 async def _checks_by_habit(db: AsyncSession, habit_ids: list[int]) -> dict[int, set[date]]:
@@ -284,10 +299,7 @@ async def list_habits(
     q = select(Habit).where(Habit.user_id == user.id).order_by(Habit.position, Habit.id)
     if not include_archived:
         q = q.where(Habit.archived.is_(False))
-    habits = list(await db.scalars(q))
-    checks = await _checks_by_habit(db, [h.id for h in habits])
-    day = _today(today)
-    return [_habit_out(h, checks[h.id], day) for h in habits]
+    return await _habits_out(db, list(await db.scalars(q)), _today(today))
 
 
 @router.post("/habits", response_model=HabitOut, status_code=201)
@@ -302,8 +314,11 @@ async def create_habit(
     )
     habit = Habit(user_id=user.id, position=pos, **body.model_dump())
     db.add(habit)
+    await db.flush()
+    if habit.source:  # applications already sent count from day one
+        await quota.sync_habit(db, habit)
     await db.commit()
-    return _habit_out(habit, set(), _today(today))
+    return (await _habits_out(db, [habit], _today(today)))[0]
 
 
 @router.patch("/habits/{habit_id}", response_model=HabitOut)
@@ -315,10 +330,12 @@ async def update_habit(
     db: AsyncSession = Depends(get_session),
 ) -> HabitOut:
     habit = await _owned(db, Habit, habit_id, user)
+    rules = (habit.target, habit.source)
     _apply(habit, body)
+    if (habit.target, habit.source) != rules:
+        await quota.sync_habit(db, habit)
     await db.commit()
-    checks = await _checks_by_habit(db, [habit.id])
-    return _habit_out(habit, checks[habit.id], _today(today))
+    return (await _habits_out(db, [habit], _today(today)))[0]
 
 
 @router.delete("/habits/{habit_id}", status_code=204)
@@ -446,10 +463,13 @@ async def check_habit(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    await _owned(db, Habit, habit_id, user)
-    await db.execute(
-        insert(HabitCheck).values(habit_id=habit_id, date=day).on_conflict_do_nothing()
-    )
+    habit = _hand_logged(await _owned(db, Habit, habit_id, user))
+    if habit.target > 1:  # ticking a quota off means "did them all"
+        await quota.log_count(db, habit, day, habit.target)
+    else:
+        await db.execute(
+            insert(HabitCheck).values(habit_id=habit_id, date=day).on_conflict_do_nothing()
+        )
     await db.commit()
     return Response(status_code=204)
 
@@ -461,10 +481,29 @@ async def uncheck_habit(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    await _owned(db, Habit, habit_id, user)
-    await db.execute(
-        delete(HabitCheck).where(HabitCheck.habit_id == habit_id, HabitCheck.date == day)
-    )
+    habit = _hand_logged(await _owned(db, Habit, habit_id, user))
+    await quota.log_count(db, habit, day, 0)
+    await db.commit()
+    return Response(status_code=204)
+
+
+def _hand_logged(habit: Habit) -> Habit:
+    if habit.source is not None:
+        raise HTTPException(409, "This habit is counted from Applications automatically")
+    return habit
+
+
+@router.put("/habits/{habit_id}/count/{day}", status_code=204)
+async def set_habit_count(
+    habit_id: int,
+    day: date,
+    body: HabitCountIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> Response:
+    """Log how many of a quota were done that day; the habit is done once it hits the target."""
+    habit = _hand_logged(await _owned(db, Habit, habit_id, user))
+    await quota.log_count(db, habit, day, body.count)
     await db.commit()
     return Response(status_code=204)
 
@@ -797,11 +836,14 @@ async def today_summary(
         await db.scalars(select(Habit).where(Habit.user_id == user.id, Habit.archived.is_(False)))
     )
     due = [h for h in habits if services.is_due(day, h.days_of_week)]
-    done = await db.scalar(
-        select(func.count()).where(
-            HabitCheck.habit_id.in_([h.id for h in due] or [-1]), HabitCheck.date == day
+    checked = set(
+        await db.scalars(
+            select(HabitCheck.habit_id).where(
+                HabitCheck.habit_id.in_([h.id for h in due] or [-1]), HabitCheck.date == day
+            )
         )
     )
+    quotas = [h for h in due if is_quota(h)]
 
     metrics_total = await db.scalar(
         select(func.count()).where(Metric.user_id == user.id, Metric.archived.is_(False))
@@ -818,7 +860,9 @@ async def today_summary(
         tasks=tasks,
         doing=doing,
         habits_due=len(due),
-        habits_done=done or 0,
+        habits_done=len(checked),
+        quotas_due=len(quotas),
+        quotas_done=sum(h.id in checked for h in quotas),
         metrics_total=metrics_total or 0,
         metrics_logged=metrics_logged or 0,
     )

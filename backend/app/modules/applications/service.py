@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -10,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.applications.models import INTERVIEWING, Application
+from app.modules.dashboard import quota
 from app.modules.interviews.models import InterviewProcess
 
 # Jobright export columns ("Export applications" in the Jobright tracker)
@@ -53,6 +55,21 @@ def _str(v: str | None, limit: int) -> str | None:
 
 def _yes(v: str | None) -> bool:
     return (v or "").strip().lower() in ("yes", "true", "1", "y")
+
+
+_DEVOPS = re.compile(
+    r"devops|dev ops|\bsre\b|site reliability|platform|cloud|kubernetes|infrastructure", re.I
+)
+_SUPPORT = re.compile(
+    r"support|system administrator|systems administrator|sysadmin|help ?desk|service desk"
+    r"|desktop|it specialist|it technician|technical specialist|\bnoc\b",
+    re.I,
+)
+
+
+def guess_track(title: str) -> str:
+    """Support / sysadmin titles go to the support track; everything else is DevOps/SRE."""
+    return "support" if _SUPPORT.search(title) and not _DEVOPS.search(title) else "devops"
 
 
 def make_key(company: str, title: str, url: str | None, applied_on: date | None) -> str:
@@ -206,7 +223,9 @@ async def import_jobright(db: AsyncSession, user_id: int, text: str) -> ImportRe
         key = row.key
         a = existing.get(key)
         if a is None:
-            a = Application(user_id=user_id, key=key, source="jobright")
+            a = Application(
+                user_id=user_id, key=key, source="jobright", track=guess_track(row.title)
+            )
             _apply(a, row, new=True)
             db.add(a)
             existing[key] = a
@@ -221,5 +240,7 @@ async def import_jobright(db: AsyncSession, user_id: int, text: str) -> ImportRe
             p = await start_interview(db, a)
             if p is not None:
                 res.interviews.append(p.id)
+    await db.flush()
+    await quota.sync_applications(db, user_id, {existing[k].applied_on for k in seen})
     await db.commit()
     return res
