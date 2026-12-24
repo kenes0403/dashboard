@@ -97,7 +97,6 @@ export type Application = S["ApplicationOut"];
 export type ApplicationIn = S["ApplicationIn"];
 export type ApplicationPatch = S["ApplicationPatch"];
 export type AppStatus = S["ApplicationOut"]["status"];
-export type AppTrack = S["ApplicationOut"]["track"];
 export type ImportResult = S["ImportOut"];
 export type InterviewRoundIn = S["RoundIn"];
 export type InterviewRoundPatch = S["RoundPatch"];
@@ -112,3 +111,16 @@ export type LearningKind = S["ResourceOut"]["kind"];
 export type LearningUnit = S["ResourceOut"]["unit"];
 export type EducationStats = S["EducationStats"];
 export type LearningBulkIn = S["BulkIn"];
+
+// finance
+export type Expense = S["ExpenseOut"];
+export type ExpenseIn = S["ExpenseIn"];
+export type ExpensePatch = S["ExpensePatch"];
+export type Recurring = S["RecurringOut"];
+export type RecurringIn = S["RecurringIn"];
+export type RecurringPatch = S["RecurringPatch"];
+export type FinanceSummary = S["Summary"];
+export type FxRate = S["RateOut"];
+export type Currency = S["ExpenseOut"]["currency"];
+export type SpendCategory = S["ExpenseOut"]["category"];
+export type RecurringPeriod = S["RecurringOut"]["period"];

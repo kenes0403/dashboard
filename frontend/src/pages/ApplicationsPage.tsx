@@ -1,11 +1,8 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Archive,
   ArchiveRestore,
-  ArrowLeftRight,
   ExternalLink,
-  FileCheck2,
-  FileText,
   Loader2,
   Plus,
   Search,
@@ -23,12 +20,10 @@ import {
   useStartInterview,
   useUpdateApplication,
 } from "@/api/applications";
-import type { Application, AppStatus, AppTrack, Habit } from "@/api/client";
-import { useHabits } from "@/api/dashboard";
+import type { Application, AppStatus } from "@/api/client";
 import { EmptyState, PageHeader, StatTile } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -72,39 +67,13 @@ const STATUS = Object.fromEntries(STATUSES.map((s) => [s.id, s])) as Record<
 
 type Filter = "all" | AppStatus | "archived";
 
-const TRACKS: { id: AppTrack; label: string; hint: string }[] = [
-  { id: "devops", label: "DevOps / SRE", hint: "the main search" },
-  { id: "support", label: "Support / SysAdmin", hint: "the daily batch" },
-];
-const TRACK = Object.fromEntries(TRACKS.map((t) => [t.id, t])) as Record<
-  AppTrack,
-  (typeof TRACKS)[number]
->;
-const other = (t: AppTrack): AppTrack => (t === "devops" ? "support" : "devops");
-
-/** The must-do quota counted from this track's applications, if one is set up. */
-function trackQuota(habits: Habit[] | undefined, track: AppTrack): Habit | undefined {
-  const sources = track === "devops" ? ["apps:devops:custom", "apps:devops"] : ["apps:support"];
-  return habits?.find((h) => !h.archived && h.source && sources.includes(h.source));
-}
-
 const orNull = (v: string) => (v.trim() ? v.trim() : null);
 
 // ------------------------------------------------------------------ dialogs
 
-function AddDialog({
-  open,
-  onOpenChange,
-  track,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  track: AppTrack;
-}) {
+function AddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const create = useCreateApplication();
   const [f, setF] = useState({
-    track,
-    custom_resume: false,
     company: "",
     title: "",
     url: "",
@@ -132,8 +101,6 @@ function AddDialog({
                 salary: orNull(f.salary),
                 applied_on: f.applied_on || null,
                 status: f.status,
-                track: f.track,
-                custom_resume: f.custom_resume,
               },
               { onSuccess: () => onOpenChange(false) },
             );
@@ -201,28 +168,6 @@ function AddDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
-              <Label>Board</Label>
-              <Select value={f.track} onValueChange={(v) => setF({ ...f, track: v as AppTrack })}>
-                <SelectTrigger className="w-full" aria-label="Board">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TRACKS.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Label className="flex items-center gap-2 self-end pb-2 font-normal">
-              <Checkbox
-                checked={f.custom_resume}
-                onCheckedChange={(v) => setF({ ...f, custom_resume: v === true })}
-              />
-              Custom resume for this posting
-            </Label>
           </div>
           <DialogFooter>
             <Button type="submit" disabled={create.isPending}>
@@ -331,29 +276,6 @@ function Row({ a }: { a: Application }) {
           <Button
             size="icon"
             variant="ghost"
-            className={cn("size-8", a.custom_resume ? "text-emerald-600" : "text-muted-foreground")}
-            aria-pressed={a.custom_resume}
-            aria-label="Custom resume"
-            title={
-              a.custom_resume ? "Sent with a custom resume" : "Mark: sent with a custom resume"
-            }
-            onClick={() => update.mutate({ id: a.id, body: { custom_resume: !a.custom_resume } })}
-          >
-            {a.custom_resume ? <FileCheck2 /> : <FileText />}
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-8 text-muted-foreground"
-            aria-label={`Move to ${TRACK[other(a.track)].label}`}
-            title={`Move to ${TRACK[other(a.track)].label}`}
-            onClick={() => update.mutate({ id: a.id, body: { track: other(a.track) } })}
-          >
-            <ArrowLeftRight />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
             className="size-8"
             aria-label={a.archived ? "Unarchive" : "Archive"}
             title={a.archived ? "Unarchive" : "Archive"}
@@ -392,19 +314,15 @@ export function ApplicationsPage() {
   const list = useApplications();
   const importCsv = useImportApplications();
   const fileRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
-  const track = useSearch({ from: "/applications" }).track ?? "devops";
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const today = todayISO();
-  const habits = useHabits(today);
 
-  const everything = useMemo(() => list.data ?? [], [list.data]);
-  const all = useMemo(() => everything.filter((a) => a.track === track), [everything, track]);
+  const all = useMemo(() => list.data ?? [], [list.data]);
   const live = all.filter((a) => !a.archived);
   const count = (s: AppStatus) => live.filter((a) => a.status === s).length;
   const [period, setPeriod] = useState<Period>("today");
+  const today = todayISO();
   const since = period === "today" ? today : daysAgoISO(PERIODS[period].days - 1);
   const inPeriod = live.filter(
     (a) => a.applied_on && a.applied_on >= since && a.applied_on <= today,
@@ -467,33 +385,12 @@ export function ApplicationsPage() {
         }
       />
 
-      <div role="tablist" aria-label="Board" className="grid gap-3 sm:grid-cols-2">
-        {TRACKS.map((t) => (
-          <TrackTab
-            key={t.id}
-            track={t.id}
-            active={t.id === track}
-            apps={everything}
-            today={today}
-            quota={trackQuota(habits.data, t.id)}
-            onClick={() =>
-              navigate({ to: "/applications", search: { track: t.id }, replace: true })
-            }
-          />
-        ))}
-      </div>
-
       {list.isLoading ? (
         <Skeleton className="h-96" />
-      ) : everything.length === 0 ? (
+      ) : all.length === 0 ? (
         <EmptyState>
           No applications yet. In Jobright open your applied jobs, export them as CSV, then click
           “Import Jobright CSV”.
-        </EmptyState>
-      ) : all.length === 0 ? (
-        <EmptyState>
-          Nothing on the {TRACK[track].label} board yet. Add one, or move an application here with
-          the ⇄ button.
         </EmptyState>
       ) : (
         <>
@@ -584,84 +481,7 @@ export function ApplicationsPage() {
         </>
       )}
 
-      <AddDialog
-        key={`${addOpen}-${track}`}
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        track={track}
-      />
+      <AddDialog key={String(addOpen)} open={addOpen} onOpenChange={setAddOpen} />
     </div>
-  );
-}
-
-// ------------------------------------------------------------------ board tabs
-
-function TrackTab({
-  track,
-  active,
-  apps,
-  today,
-  quota,
-  onClick,
-}: {
-  track: AppTrack;
-  active: boolean;
-  apps: Application[];
-  today: string;
-  quota?: Habit;
-  onClick: () => void;
-}) {
-  const t = TRACK[track];
-  const mine = apps.filter((a) => a.track === track && !a.archived);
-  const todayN = mine.filter((a) => a.applied_on === today).length;
-  const pct = quota ? Math.min(100, (quota.count_today / quota.target) * 100) : 0;
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        "grid gap-2 rounded-xl border bg-card p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "border-primary ring-1 ring-primary" : "opacity-80 hover:opacity-100",
-      )}
-    >
-      <div className="flex items-baseline gap-2">
-        <span className="font-semibold">{t.label}</span>
-        <span className="text-xs text-muted-foreground">{t.hint}</span>
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-          {mine.length} total
-        </span>
-      </div>
-      {quota ? (
-        <>
-          <div className="flex items-baseline gap-2 text-sm">
-            <span className="font-medium tabular-nums">
-              {quota.count_today}/{quota.target}
-            </span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              today · {quota.name}
-            </span>
-            {quota.done_today && (
-              <span className="ml-auto text-xs font-medium text-emerald-600">done ✓</span>
-            )}
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--viz-empty)]">
-            <div
-              className="h-full rounded-full transition-[width] duration-500"
-              style={{
-                width: `${pct}%`,
-                background: quota.done_today ? "var(--series-aqua)" : "var(--series-violet)",
-              }}
-            />
-          </div>
-        </>
-      ) : (
-        <div className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground tabular-nums">{todayN}</span> today · no
-          daily quota (add one in Habits)
-        </div>
-      )}
-    </button>
   );
 }

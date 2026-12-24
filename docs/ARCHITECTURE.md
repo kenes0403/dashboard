@@ -66,8 +66,7 @@
 
 ### Dashboard
 - `metrics(id, name, unit, target, kind[number|bool|duration])` и `metric_entries(metric_id, date, value)`: вес, сон, шаги, часы фокуса.
-- `habits(id, name, days_of_week[1..7], color, target, source)` и `habit_checks(habit_id, date)`: streak по запланированным дням и годовой heatmap как в GitHub.
-- Нормы на день (Must do): привычка с `target > 1` или `source`. Отметка за день ставится, только когда число достигло нормы, поэтому streak, XP и бейджи работают как раньше. Счёт ведётся вручную (`habit_counts(habit_id, date, count)`, кнопки − / +) или автоматически из откликов: `source` = `apps:all`, `apps:custom`, `apps:devops`, `apps:devops:custom`, `apps:support`. Любое изменение отклика пересчитывает отметки за его день (`app/modules/dashboard/quota.py`).
+- `habits(id, name, days_of_week[1..7], color)` и `habit_checks(habit_id, date)`: streak по запланированным дням и годовой heatmap как в GitHub.
 - `boards / columns / tasks(id, column_id, title, description, priority, due, labels[], position)`: канбан на drag-n-drop.
 - Главная страница: задачи на сегодня, привычки дня, графики метрик за 30 дней, виджет «вакансии дня» и воронка откликов.
 
@@ -100,10 +99,13 @@
   5. ссылка на doc сохраняется в `resumes(id, job_id, doc_id, pdf_id, keywords_coverage, created_at)`.
 - Опционально: cover letter тем же пайплайном.
 
+### Finance
+- `expenses(id, title, amount, currency[USD|KZT], rate, category, spent_on, notes, subscription_id)`: сумма хранится в валюте оплаты; `rate` — тенге за 1 $ на день траты, поэтому итоги за прошлые месяцы не «плывут» при смене курса.
+- `subscriptions(id, name, amount, currency, category, period[weekly|monthly|yearly], next_due, active, url)`: подписки, аренда и другие регулярные платежи. «Paid» (`POST /finance/subscriptions/{id}/pay`) создаёт трату и сдвигает дату на период (31 января + месяц = 28/29 февраля).
+- `fx_rates(day, usd_kzt, source)`: курс на день. Порядок: сохранённый курс (ручной всегда главнее) → RSS Национального банка РК (`nationalbank.kz/rss/get_rates.cfm`) → open.er-api.com → последний известный → 500. Повторная попытка не чаще раза в 15 минут; worker проверяет курс каждые 3 часа (`finance.rate`).
+- `GET /finance/summary?month=&currency=`: итог месяца в выбранной валюте, сравнение с прошлым месяцем, по категориям, 6 месяцев, регулярные платежи в месяц и платежи на ближайшие 14 дней. Конвертер на странице работает по сегодняшнему курсу, его можно задать вручную.
+
 ### Application Tracker
-
-Сейчас реализовано: таблица `applications` (импорт Jobright CSV и ручное добавление) с полями `track` и `custom_resume`. Две доски на одной странице: **DevOps / SRE** (основной поиск) и **Support / SysAdmin** (ежедневная порция откликов на support и sysadmin). Доска выбирается вкладкой (`/applications?track=support`). При импорте и ручном добавлении направление угадывается по названию вакансии, у отклика его можно сменить кнопкой ⇄. `custom_resume` отмечает отклики с резюме под конкретную вакансию; на этом флаге держится норма «10 откликов с custom resume». Ниже исходный план.
-
 - `applications(id, job_id, resume_id, status, applied_at, next_action, next_action_at, contact, notes, salary_expectation)` и `application_events(application_id, from_status, to_status, at, note)`.
 - Канбан: **Saved → Applied → Screening → Interview → Offer → Rejected / Ghosted** (автоматически в Ghosted через 21 день без движения).
 - Метрики воронки: отклики в неделю, конверсия по этапам, по источникам, по версии резюме. Видны на главном Dashboard.

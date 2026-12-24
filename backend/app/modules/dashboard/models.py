@@ -80,23 +80,6 @@ class Habit(TimestampMixin, Base):
     )
     position: Mapped[int] = mapped_column(Integer, default=0)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    # a daily quota: the habit counts as done once `target` is reached that day
-    target: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
-    # where the count comes from: None = logged by hand, or an applications source
-    # (see app.modules.dashboard.quota.SOURCES), counted automatically
-    source: Mapped[str | None] = mapped_column(String(40))
-
-
-class HabitCount(Base):
-    """How many of a counted habit were done on a day (hand-logged quotas)."""
-
-    __tablename__ = "habit_counts"
-
-    habit_id: Mapped[int] = mapped_column(
-        ForeignKey("habits.id", ondelete="CASCADE"), primary_key=True
-    )
-    date: Mapped[date] = mapped_column(Date, primary_key=True)
-    count: Mapped[int] = mapped_column(Integer)
 
 
 class HabitCheck(Base):

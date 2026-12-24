@@ -10,8 +10,6 @@ from app.db import Base, TimestampMixin
 STATUSES = ("applied", "interview", "offer", "rejected", "withdrawn")
 # Statuses that deserve an interview card with AI prep
 INTERVIEWING = ("interview", "offer")
-# Two separate job hunts: the main DevOps/SRE search and a daily batch of support roles
-TRACKS = ("devops", "support")
 
 
 class Application(TimestampMixin, Base):
@@ -36,9 +34,6 @@ class Application(TimestampMixin, Base):
     job_closed: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(50), default="manual")  # jobright | manual
-    track: Mapped[str] = mapped_column(String(20), default="devops", server_default="devops")
-    # sent with a resume tailored to this posting (counts toward "apply with custom resume")
-    custom_resume: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Raw status from the last import: a manual status change survives re-imports
     # until the source itself reports a different status.
     import_status: Mapped[str | None] = mapped_column(String(50))

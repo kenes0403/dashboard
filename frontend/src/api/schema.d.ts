@@ -322,26 +322,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dashboard/habits/{habit_id}/count/{day}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Habit Count
-         * @description Log how many of a quota were done that day; the habit is done once it hits the target.
-         */
-        put: operations["set_habit_count_dashboard_habits__habit_id__count__day__put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/dashboard/boards": {
         parameters: {
             query?: never;
@@ -651,6 +631,147 @@ export interface paths {
         };
         /** Stats */
         get: operations["stats_education_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rate
+         * @description USD → KZT (National Bank of Kazakhstan), for `day` or today.
+         */
+        get: operations["get_rate_finance_rate_get"];
+        /**
+         * Set Rate
+         * @description Override today's rate by hand (e.g. the rate your bank actually gave you).
+         */
+        put: operations["set_rate_finance_rate_put"];
+        post?: never;
+        /**
+         * Reset Rate
+         * @description Drop today's manual rate and go back to the official one.
+         */
+        delete: operations["reset_rate_finance_rate_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Expenses */
+        get: operations["list_expenses_finance_expenses_get"];
+        put?: never;
+        /** Create Expense */
+        post: operations["create_expense_finance_expenses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/expenses/{eid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Expense */
+        delete: operations["delete_expense_finance_expenses__eid__delete"];
+        options?: never;
+        head?: never;
+        /** Update Expense */
+        patch: operations["update_expense_finance_expenses__eid__patch"];
+        trace?: never;
+    };
+    "/finance/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Subscriptions */
+        get: operations["list_subscriptions_finance_subscriptions_get"];
+        put?: never;
+        /** Create Subscription */
+        post: operations["create_subscription_finance_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/subscriptions/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Subscription
+         * @description Deletes the recurring payment; expenses already logged for it stay.
+         */
+        delete: operations["delete_subscription_finance_subscriptions__sid__delete"];
+        options?: never;
+        head?: never;
+        /** Update Subscription */
+        patch: operations["update_subscription_finance_subscriptions__sid__patch"];
+        trace?: never;
+    };
+    "/finance/subscriptions/{sid}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Subscription
+         * @description Log this period's payment as an expense (on `day`, default today) and move the due
+         *     date one period forward.
+         */
+        post: operations["pay_subscription_finance_subscriptions__sid__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_finance_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1342,13 +1463,6 @@ export interface components {
             status?: "applied" | "interview" | "offer" | "rejected" | "withdrawn";
             /** Notes */
             notes?: string | null;
-            /** Track */
-            track?: ("devops" | "support") | null;
-            /**
-             * Custom Resume
-             * @default false
-             */
-            custom_resume?: boolean;
         };
         /** ApplicationOut */
         ApplicationOut: {
@@ -1383,13 +1497,6 @@ export interface components {
             notes: string | null;
             /** Source */
             source: string;
-            /**
-             * Track
-             * @enum {string}
-             */
-            track: "devops" | "support";
-            /** Custom Resume */
-            custom_resume: boolean;
             /** Interview Id */
             interview_id: number | null;
             /**
@@ -1411,10 +1518,6 @@ export interface components {
             archived?: boolean | null;
             /** Notes */
             notes?: string | null;
-            /** Track */
-            track?: ("devops" | "support") | null;
-            /** Custom Resume */
-            custom_resume?: boolean | null;
         };
         /** AvailabilityOut */
         AvailabilityOut: {
@@ -1641,6 +1744,18 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuestionOut"][];
         };
+        /** CategoryTotal */
+        CategoryTotal: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            /** Total */
+            total: number;
+            /** Count */
+            count: number;
+        };
         /** ColumnIn */
         ColumnIn: {
             /** Name */
@@ -1776,6 +1891,79 @@ export interface components {
             /** Habit Checked */
             habit_checked?: boolean | null;
         };
+        /** ExpenseIn */
+        ExpenseIn: {
+            /** Title */
+            title: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Currency
+             * @default KZT
+             * @enum {string}
+             */
+            currency?: "USD" | "KZT";
+            /**
+             * Category
+             * @default other
+             * @enum {string}
+             */
+            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            /** Spent On */
+            spent_on?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** ExpenseOut */
+        ExpenseOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Amount */
+            amount: number;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "USD" | "KZT";
+            /** Rate */
+            rate: number;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            /**
+             * Spent On
+             * Format: date
+             */
+            spent_on: string;
+            /** Notes */
+            notes: string | null;
+            /** Subscription Id */
+            subscription_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExpensePatch */
+        ExpensePatch: {
+            /** Title */
+            title?: string | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Currency */
+            currency?: ("USD" | "KZT") | null;
+            /** Category */
+            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other") | null;
+            /** Spent On */
+            spent_on?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** GoogleStatus */
         GoogleStatus: {
             /** Configured */
@@ -1805,11 +1993,6 @@ export interface components {
              */
             date: string;
         };
-        /** HabitCountIn */
-        HabitCountIn: {
-            /** Count */
-            count: number;
-        };
         /** HabitIn */
         HabitIn: {
             /** Name */
@@ -1821,13 +2004,6 @@ export interface components {
             color?: string;
             /** Days Of Week */
             days_of_week?: number[];
-            /**
-             * Target
-             * @default 1
-             */
-            target?: number;
-            /** Source */
-            source?: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
         };
         /** HabitOut */
         HabitOut: {
@@ -1848,16 +2024,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Target */
-            target: number;
-            /** Source */
-            source: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
             /** Due Today */
             due_today: boolean;
             /** Done Today */
             done_today: boolean;
-            /** Count Today */
-            count_today: number;
             /** Current Streak */
             current_streak: number;
             /** Best Streak */
@@ -1877,10 +2047,6 @@ export interface components {
             position?: number | null;
             /** Archived */
             archived?: boolean | null;
-            /** Target */
-            target?: number | null;
-            /** Source */
-            source?: ("apps:all" | "apps:custom" | "apps:devops" | "apps:devops:custom" | "apps:support") | null;
         };
         /**
          * HabitProgress
@@ -2030,6 +2196,13 @@ export interface components {
             /** Habit Id */
             habit_id?: number | null;
         };
+        /** MonthTotal */
+        MonthTotal: {
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
         /** MoveIn */
         MoveIn: {
             /**
@@ -2039,6 +2212,11 @@ export interface components {
             status: "shelf" | "backlog" | "in_progress" | "done";
             /** Index */
             index: number;
+        };
+        /** PaidOut */
+        PaidOut: {
+            expense: components["schemas"]["ExpenseOut"];
+            subscription: components["schemas"]["RecurringOut"];
         };
         /** Prefs */
         Prefs: {
@@ -2273,6 +2451,120 @@ export interface components {
             answer: string;
             /** Status */
             status: ("known" | "review") | null;
+        };
+        /** RateIn */
+        RateIn: {
+            /** Usd Kzt */
+            usd_kzt: number;
+        };
+        /** RateOut */
+        RateOut: {
+            /** Usd Kzt */
+            usd_kzt: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Source */
+            source: string;
+        };
+        /** RecurringIn */
+        RecurringIn: {
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Currency
+             * @default USD
+             * @enum {string}
+             */
+            currency?: "USD" | "KZT";
+            /**
+             * Category
+             * @default subscriptions
+             * @enum {string}
+             */
+            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            /**
+             * Period
+             * @default monthly
+             * @enum {string}
+             */
+            period?: "weekly" | "monthly" | "yearly";
+            /**
+             * Next Due
+             * Format: date
+             */
+            next_due: string;
+            /**
+             * Active
+             * @default true
+             */
+            active?: boolean;
+            /** Url */
+            url?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** RecurringOut */
+        RecurringOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: number;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "USD" | "KZT";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "weekly" | "monthly" | "yearly";
+            /**
+             * Next Due
+             * Format: date
+             */
+            next_due: string;
+            /** Active */
+            active: boolean;
+            /** Url */
+            url: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Monthly */
+            monthly: number;
+        };
+        /** RecurringPatch */
+        RecurringPatch: {
+            /** Name */
+            name?: string | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Currency */
+            currency?: ("USD" | "KZT") | null;
+            /** Category */
+            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other") | null;
+            /** Period */
+            period?: ("weekly" | "monthly" | "yearly") | null;
+            /** Next Due */
+            next_due?: string | null;
+            /** Active */
+            active?: boolean | null;
+            /** Url */
+            url?: string | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** ReminderIn */
         ReminderIn: {
@@ -2638,6 +2930,37 @@ export interface components {
             /** User Agent */
             user_agent?: string | null;
         };
+        /** Summary */
+        Summary: {
+            /** Month */
+            month: string;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "USD" | "KZT";
+            rate: components["schemas"]["RateOut"];
+            /** Total */
+            total: number;
+            /** Count */
+            count: number;
+            /** Prev Total */
+            prev_total: number;
+            /** Native */
+            native: {
+                [key: string]: number;
+            };
+            /** By Category */
+            by_category: components["schemas"]["CategoryTotal"][];
+            /** Months */
+            months: components["schemas"]["MonthTotal"][];
+            /** Recurring Monthly */
+            recurring_monthly: number;
+            /** Recurring Count */
+            recurring_count: number;
+            /** Upcoming */
+            upcoming: components["schemas"]["RecurringOut"][];
+        };
         /** SyncStatus */
         SyncStatus: {
             /** Connected */
@@ -2746,10 +3069,6 @@ export interface components {
             habits_due: number;
             /** Habits Done */
             habits_done: number;
-            /** Quotas Due */
-            quotas_due: number;
-            /** Quotas Done */
-            quotas_done: number;
             /** Metrics Total */
             metrics_total: number;
             /** Metrics Logged */
@@ -3532,40 +3851,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_habit_count_dashboard_habits__habit_id__count__day__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                habit_id: number;
-                day: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HabitCountIn"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -4433,6 +4718,402 @@ export interface operations {
             };
         };
     };
+    get_rate_finance_rate_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rate_finance_rate_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_rate_finance_rate_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateOut"];
+                };
+            };
+        };
+    };
+    list_expenses_finance_expenses_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default: every expense */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_expense_finance_expenses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_expense_finance_expenses__eid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_expense_finance_expenses__eid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpensePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_subscriptions_finance_subscriptions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"][];
+                };
+            };
+        };
+    };
+    create_subscription_finance_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_subscription_finance_subscriptions__sid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_subscription_finance_subscriptions__sid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_subscription_finance_subscriptions__sid__pay_post: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaidOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_finance_summary_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default this month */
+                month?: string | null;
+                currency?: "USD" | "KZT";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_scripts_scripts_get: {
         parameters: {
             query?: never;
@@ -4552,9 +5233,7 @@ export interface operations {
     };
     list_applications_applications_get: {
         parameters: {
-            query?: {
-                track?: ("devops" | "support") | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -4568,15 +5247,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -77,18 +76,10 @@ def _check_days(v: list[int]) -> list[int]:
     return days
 
 
-# where a quota habit's daily count comes from (None: logged by hand); see dashboard/quota.py
-HabitSource = Literal[
-    "apps:all", "apps:custom", "apps:devops", "apps:devops:custom", "apps:support"
-]
-
-
 class HabitIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     color: Color = "green"
     days_of_week: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5, 6, 7])
-    target: int = Field(default=1, ge=1, le=1000)  # a daily quota when above 1
-    source: HabitSource | None = None
 
     _days = field_validator("days_of_week")(_check_days)
 
@@ -99,8 +90,6 @@ class HabitPatch(BaseModel):
     days_of_week: list[int] | None = None
     position: int | None = None
     archived: bool | None = None
-    target: int | None = Field(default=None, ge=1, le=1000)
-    source: HabitSource | None = None  # send null to switch back to hand-logging
 
     @field_validator("days_of_week")
     @classmethod
@@ -116,12 +105,9 @@ class HabitOut(ORM):
     position: int
     archived: bool
     created_at: datetime
-    target: int
-    source: HabitSource | None
     # computed for the requested `today` (no defaults: always present in responses)
     due_today: bool
     done_today: bool
-    count_today: int  # toward `target` (a plain habit: 1 when done)
     current_streak: int
     best_streak: int
     total_checks: int
@@ -162,10 +148,6 @@ class HabitProgress(BaseModel):
     total_checks: int
     days: list[ProgressDay]  # last 14 days, oldest first
     badges: list[Badge]
-
-
-class HabitCountIn(BaseModel):
-    count: int = Field(ge=0, le=100_000)
 
 
 class HabitCheckOut(ORM):
@@ -280,8 +262,6 @@ class TodayOut(BaseModel):
     doing: list[TodayTask]  # in a middle column (not the first, not done), every project
     habits_due: int
     habits_done: int
-    quotas_due: int  # "must do": habits due today with a target above 1 or an auto count
-    quotas_done: int
     metrics_total: int
     metrics_logged: int
 

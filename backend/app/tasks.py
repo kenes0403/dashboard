@@ -117,3 +117,17 @@ async def interviews_ai(kind: str, obj_id: int) -> bool:
 
 # Planned (Phase 5), UTC:
 #   system.backup_db    0 8 * * *   - pg_dump -> S3
+
+
+# ------------------------------------------------------------------ finance
+
+
+@task_app.periodic(cron="7 */3 * * *", periodic_id="finance_rate")
+@task_app.task(name="finance.rate", queue="default", queueing_lock="finance_rate")
+async def finance_rate(timestamp: int | None = None) -> float:
+    """Every 3 hours: make sure today's USD→KZT rate is stored (no-op once it is)."""
+    from app.db import SessionLocal
+    from app.modules.finance.rates import rate_for
+
+    async with SessionLocal() as db:
+        return (await rate_for(db)).usd_kzt

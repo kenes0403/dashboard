@@ -13,13 +13,10 @@ from app.auth.models import User
 from app.db import get_session
 from app.modules.applications import service as svc
 from app.modules.applications.models import INTERVIEWING, Application
-from app.modules.dashboard import quota
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
 AppStatus = Literal["applied", "interview", "offer", "rejected", "withdrawn"]
-# devops: the main DevOps/SRE search; support: the daily batch of support / sysadmin roles
-Track = Literal["devops", "support"]
 
 
 class ApplicationOut(BaseModel):
@@ -39,8 +36,6 @@ class ApplicationOut(BaseModel):
     job_closed: bool
     notes: str | None
     source: str
-    track: Track
-    custom_resume: bool
     interview_id: int | None
     created_at: datetime
     updated_at: datetime
@@ -56,16 +51,12 @@ class ApplicationIn(BaseModel):
     applied_on: date | None = None
     status: AppStatus = "applied"
     notes: str | None = Field(default=None, max_length=10_000)
-    track: Track | None = None  # guessed from the title when left out
-    custom_resume: bool = False
 
 
 class ApplicationPatch(BaseModel):
     status: AppStatus | None = None
     archived: bool | None = None
     notes: str | None = Field(default=None, max_length=10_000)
-    track: Track | None = None
-    custom_resume: bool | None = None
 
 
 class ImportIn(BaseModel):
@@ -97,18 +88,15 @@ async def _defer_briefs(ids: list[int]) -> None:
 
 @router.get("", response_model=list[ApplicationOut])
 async def list_applications(
-    track: Track | None = None,
-    user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
 ) -> list[Application]:
-    q = (
-        select(Application)
-        .where(Application.user_id == user.id)
-        .order_by(Application.applied_on.desc().nulls_last(), Application.id)
+    return list(
+        await db.scalars(
+            select(Application)
+            .where(Application.user_id == user.id)
+            .order_by(Application.applied_on.desc().nulls_last(), Application.id)
+        )
     )
-    if track:
-        q = q.where(Application.track == track)
-    return list(await db.scalars(q))
 
 
 @router.post("", response_model=ApplicationOut, status_code=201)
@@ -121,11 +109,8 @@ async def create_application(
         select(Application.id).where(Application.user_id == user.id, Application.key == key)
     ):
         raise HTTPException(409, "This application is already in the list")
-    data["track"] = body.track or svc.guess_track(body.title)
     a = Application(user_id=user.id, key=key, source="manual", status_on=body.applied_on, **data)
     db.add(a)
-    await db.flush()
-    await quota.sync_applications(db, user.id, [a.applied_on])
     created = await svc.start_interview(db, a) if a.status in INTERVIEWING else None
     await db.commit()
     if created:
@@ -165,11 +150,6 @@ async def update_application(
         a.archived = data["archived"]
     if "notes" in data:
         a.notes = data["notes"]
-    for k in ("track", "custom_resume"):
-        if data.get(k) is not None:
-            setattr(a, k, data[k])
-    await db.flush()
-    await quota.sync_applications(db, user.id, [a.applied_on])
     created = await svc.start_interview(db, a) if a.status in INTERVIEWING else None
     await db.commit()
     if created:
@@ -198,9 +178,6 @@ async def start_interview(
 async def delete_application(
     aid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
 ) -> Response:
-    a = await _get(db, aid, user)
-    await db.delete(a)
-    await db.flush()
-    await quota.sync_applications(db, user.id, [a.applied_on])
+    await db.delete(await _get(db, aid, user))
     await db.commit()
     return Response(status_code=204)
