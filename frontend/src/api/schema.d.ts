@@ -674,7 +674,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Expenses */
+        /**
+         * List Expenses
+         * @description Expenses and income (`kind`), newest first.
+         */
         get: operations["list_expenses_finance_expenses_get"];
         put?: never;
         /** Create Expense */
@@ -770,7 +773,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Summary */
+        /**
+         * Summary
+         * @description The `currency` wallet for a month: income, spending, balance, by category,
+         *     the last 6 months and this currency's recurring payments.
+         */
         get: operations["summary_finance_summary_get"];
         put?: never;
         post?: never;
@@ -1750,7 +1757,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment";
             /** Total */
             total: number;
             /** Count */
@@ -1893,6 +1900,12 @@ export interface components {
         };
         /** ExpenseIn */
         ExpenseIn: {
+            /**
+             * Kind
+             * @default expense
+             * @enum {string}
+             */
+            kind?: "expense" | "income";
             /** Title */
             title: string;
             /** Amount */
@@ -1908,7 +1921,7 @@ export interface components {
              * @default other
              * @enum {string}
              */
-            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment";
             /** Spent On */
             spent_on?: string | null;
             /** Notes */
@@ -1918,6 +1931,11 @@ export interface components {
         ExpenseOut: {
             /** Id */
             id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "expense" | "income";
             /** Title */
             title: string;
             /** Amount */
@@ -1933,7 +1951,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment";
             /**
              * Spent On
              * Format: date
@@ -1951,6 +1969,8 @@ export interface components {
         };
         /** ExpensePatch */
         ExpensePatch: {
+            /** Kind */
+            kind?: ("expense" | "income") | null;
             /** Title */
             title?: string | null;
             /** Amount */
@@ -1958,7 +1978,7 @@ export interface components {
             /** Currency */
             currency?: ("USD" | "KZT") | null;
             /** Category */
-            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other") | null;
+            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment") | null;
             /** Spent On */
             spent_on?: string | null;
             /** Notes */
@@ -2200,8 +2220,10 @@ export interface components {
         MonthTotal: {
             /** Month */
             month: string;
-            /** Total */
-            total: number;
+            /** Spent */
+            spent: number;
+            /** Income */
+            income: number;
         };
         /** MoveIn */
         MoveIn: {
@@ -2486,7 +2508,7 @@ export interface components {
              * @default subscriptions
              * @enum {string}
              */
-            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            category?: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment";
             /**
              * Period
              * @default monthly
@@ -2525,7 +2547,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other";
+            category: "housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment";
             /**
              * Period
              * @enum {string}
@@ -2554,7 +2576,7 @@ export interface components {
             /** Currency */
             currency?: ("USD" | "KZT") | null;
             /** Category */
-            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other") | null;
+            category?: ("housing" | "utilities" | "groceries" | "eating_out" | "transport" | "subscriptions" | "health" | "education" | "kids" | "shopping" | "travel" | "entertainment" | "gifts" | "other" | "salary" | "freelance" | "bonus" | "refund" | "investment") | null;
             /** Period */
             period?: ("weekly" | "monthly" | "yearly") | null;
             /** Next Due */
@@ -2930,7 +2952,10 @@ export interface components {
             /** User Agent */
             user_agent?: string | null;
         };
-        /** Summary */
+        /**
+         * Summary
+         * @description One wallet (currency) for one month. Nothing from the other currency is included.
+         */
         Summary: {
             /** Month */
             month: string;
@@ -2940,18 +2965,22 @@ export interface components {
              */
             currency: "USD" | "KZT";
             rate: components["schemas"]["RateOut"];
-            /** Total */
-            total: number;
+            /** Spent */
+            spent: number;
+            /** Income */
+            income: number;
+            /** Balance */
+            balance: number;
             /** Count */
             count: number;
-            /** Prev Total */
-            prev_total: number;
-            /** Native */
-            native: {
-                [key: string]: number;
-            };
+            /** Prev Spent */
+            prev_spent: number;
+            /** Prev Income */
+            prev_income: number;
             /** By Category */
             by_category: components["schemas"]["CategoryTotal"][];
+            /** Income By Category */
+            income_by_category: components["schemas"]["CategoryTotal"][];
             /** Months */
             months: components["schemas"]["MonthTotal"][];
             /** Recurring Monthly */
@@ -4805,8 +4834,10 @@ export interface operations {
     list_expenses_finance_expenses_get: {
         parameters: {
             query?: {
-                /** @description YYYY-MM; default: every expense */
+                /** @description YYYY-MM; default: every entry */
                 month?: string | null;
+                currency?: ("USD" | "KZT") | null;
+                kind?: ("expense" | "income") | null;
             };
             header?: never;
             path?: never;

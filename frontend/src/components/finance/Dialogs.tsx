@@ -1,6 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import type { Currency, Expense, Recurring, RecurringPeriod, SpendCategory } from "@/api/client";
+import type {
+  Currency,
+  EntryKind,
+  Expense,
+  Recurring,
+  RecurringPeriod,
+  SpendCategory,
+} from "@/api/client";
 import {
   useDeleteExpense,
   useDeleteRecurring,
@@ -24,7 +31,7 @@ import { todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 import { CurrencyToggle } from "./Controls";
-import { CATEGORIES, PERIODS, convert, money } from "./money";
+import { CATEGORIES, PERIODS, categoriesFor, convert, money } from "./money";
 
 const parse = (s: string) => Number(s.replace(/[\s,]/g, "")) || 0;
 
@@ -71,9 +78,11 @@ function AmountField({
 function CategoryPicker({
   value,
   onChange,
+  options = CATEGORIES,
 }: {
   value: SpendCategory;
   onChange: (c: SpendCategory) => void;
+  options?: typeof CATEGORIES;
 }) {
   return (
     <div
@@ -81,7 +90,7 @@ function CategoryPicker({
       aria-label="Category"
       className="grid grid-cols-4 gap-1.5 sm:grid-cols-7"
     >
-      {CATEGORIES.map((c) => {
+      {options.map((c) => {
         const on = value === c.id;
         return (
           <button
@@ -138,21 +147,32 @@ export function ExpenseDialog({
   onOpenChange,
   expense,
   defaultCurrency,
+  defaultKind = "expense",
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   expense?: Expense;
   defaultCurrency: Currency;
+  defaultKind?: EntryKind;
 }) {
   const save = useSaveExpense();
   const del = useDeleteExpense();
+  const [kind, setKind] = useState<EntryKind>(expense?.kind ?? defaultKind);
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
   const [currency, setCurrency] = useState<Currency>(expense?.currency ?? defaultCurrency);
   const [title, setTitle] = useState(expense?.title ?? "");
-  const [category, setCategory] = useState<SpendCategory>(expense?.category ?? "groceries");
+  const [category, setCategory] = useState<SpendCategory>(
+    expense?.category ?? (defaultKind === "income" ? "salary" : "groceries"),
+  );
   const [day, setDay] = useState(expense?.spent_on ?? todayISO());
   const [notes, setNotes] = useState(expense?.notes ?? "");
-  const label = CATEGORIES.find((c) => c.id === category)?.label ?? "Expense";
+  const options = categoriesFor(kind);
+  const label = options.find((c) => c.id === category)?.label ?? "Expense";
+  const switchKind = (k: EntryKind) => {
+    setKind(k);
+    if (!categoriesFor(k).some((c) => c.id === category))
+      setCategory(k === "income" ? "salary" : "groceries");
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -161,6 +181,7 @@ export function ExpenseDialog({
       {
         id: expense?.id,
         data: {
+          kind,
           title: title.trim() || label,
           amount: String(parse(amount)),
           currency,
@@ -178,20 +199,41 @@ export function ExpenseDialog({
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={submit} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <DialogHeader>
-            <DialogTitle>{expense ? "Edit expense" : "New expense"}</DialogTitle>
+            <DialogTitle>
+              {expense ? "Edit" : "New"} {kind === "income" ? "income" : "expense"}
+            </DialogTitle>
             <DialogDescription>
-              Saved in the currency you paid in; totals convert at that day's rate.
+              Goes to the {currency === "KZT" ? "tenge (₸)" : "dollar ($)"} wallet only.
             </DialogDescription>
           </DialogHeader>
+          <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-1.5">
+            {(["expense", "income"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={kind === k}
+                onClick={() => switchKind(k)}
+                className={cn(
+                  "rounded-lg border px-3 py-1.5 text-sm font-medium transition",
+                  kind === k
+                    ? "border-primary bg-primary/10"
+                    : "bg-muted/50 text-muted-foreground hover:bg-muted",
+                )}
+              >
+                {k === "expense" ? "− Expense" : "+ Income"}
+              </button>
+            ))}
+          </div>
           <AmountField
             amount={amount}
             currency={currency}
             onAmount={setAmount}
             onCurrency={setCurrency}
           />
-          <CategoryPicker value={category} onChange={setCategory} />
+          <CategoryPicker value={category} onChange={setCategory} options={options} />
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-            <Field label="What for" htmlFor="x-title">
+            <Field label={kind === "income" ? "From" : "What for"} htmlFor="x-title">
               <Input
                 id="x-title"
                 maxLength={200}
@@ -231,7 +273,7 @@ export function ExpenseDialog({
               <span />
             )}
             <Button type="submit" disabled={save.isPending || parse(amount) <= 0}>
-              {expense ? "Save" : "Add expense"}
+              {expense ? "Save" : kind === "income" ? "Add income" : "Add expense"}
             </Button>
           </DialogFooter>
         </form>

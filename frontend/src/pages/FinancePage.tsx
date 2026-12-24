@@ -1,26 +1,27 @@
 import {
   AlertCircle,
+  ArrowDownLeft,
+  ArrowUpRight,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Minus,
   Plus,
   Repeat,
-  TrendingDown,
-  TrendingUp,
   Wallet,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import type { Currency, Expense, Recurring } from "@/api/client";
+import type { Currency, EntryKind, Expense, Recurring } from "@/api/client";
 import { useExpenses, usePayRecurring, useRecurring, useSummary } from "@/api/finance";
 import { EmptyState, PageHeader } from "@/components/common";
-import { CategoryBars, MonthsChart } from "@/components/finance/Charts";
-import { Converter, CurrencyToggle } from "@/components/finance/Controls";
+import { CategoryBars, INCOME_COLOR, MonthsChart, SPENT_COLOR } from "@/components/finance/Charts";
+import { Converter } from "@/components/finance/Controls";
 import { ExpenseDialog, RecurringDialog } from "@/components/finance/Dialogs";
 import {
+  CURRENCIES,
   categoryOf,
-  convert,
   daysUntil,
   dueLabel,
   money,
@@ -35,16 +36,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fmtDay, todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
-const CURRENCY_KEY = "lifeos.finance.currency";
+const WALLET_KEY = "lifeos.finance.wallet";
 
-function useCurrency(): [Currency, (c: Currency) => void] {
+function useWallet(): [Currency, (c: Currency) => void] {
   const [c, setC] = useState<Currency>(() =>
-    localStorage.getItem(CURRENCY_KEY) === "KZT" ? "KZT" : "USD",
+    localStorage.getItem(WALLET_KEY) === "USD" ? "USD" : "KZT",
   );
   return [
     c,
     (next) => {
-      localStorage.setItem(CURRENCY_KEY, next);
+      localStorage.setItem(WALLET_KEY, next);
       setC(next);
     },
   ];
@@ -54,17 +55,13 @@ function Card({
   title,
   action,
   children,
-  className,
 }: {
   title: ReactNode;
   action?: ReactNode;
   children: ReactNode;
-  className?: string;
 }) {
   return (
-    <section
-      className={cn("rounded-2xl border border-border/70 bg-card p-4 shadow-soft", className)}
-    >
+    <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-soft">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="font-semibold">{title}</h2>
         <div className="ml-auto">{action}</div>
@@ -99,19 +96,52 @@ function Tile({
   );
 }
 
+/** Small pill tabs (All / Expenses / Income, Spent / Income). */
+function Pills<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex gap-1">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-xs transition-colors",
+            value === o.id
+              ? "bg-foreground text-background"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function change(now: number, before: number, prev: string): string | null {
+  if (before <= 0) return null;
+  const d = Math.round(((now - before) / before) * 100);
+  return `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}% vs ${prev}`;
+}
+
 // ------------------------------------------------------------------ rows
 
-function ExpenseRow({
-  e,
-  currency,
-  onOpen,
-}: {
-  e: Expense;
-  currency: Currency;
-  onOpen: () => void;
-}) {
+function EntryRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
   const c = categoryOf(e.category);
-  const other = e.currency !== currency;
+  const income = e.kind === "income";
   return (
     <li>
       <button
@@ -119,42 +149,36 @@ function ExpenseRow({
         onClick={onOpen}
         className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+        <span
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+          style={
+            income
+              ? { background: `color-mix(in oklab, ${INCOME_COLOR} 16%, transparent)` }
+              : undefined
+          }
+        >
           <c.icon className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{e.title}</span>
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             {e.subscription_id && <Repeat className="size-3" aria-label="recurring" />}
-            <span className="truncate">{c.label}</span>
+            <span className="truncate">
+              {income ? "Income · " : ""}
+              {c.label}
+            </span>
           </span>
         </span>
-        <span className="text-right">
-          <span className="block text-sm font-semibold tabular-nums">
-            {money(e.amount, e.currency)}
-          </span>
-          {other && (
-            <span className="block text-xs text-muted-foreground tabular-nums">
-              ≈ {money(convert(e.amount, e.currency, currency, e.rate), currency)}
-            </span>
-          )}
+        <span className="text-sm font-semibold tabular-nums">
+          {income ? "+" : "−"}
+          {money(e.amount, e.currency)}
         </span>
       </button>
     </li>
   );
 }
 
-function RecurringRow({
-  r,
-  currency,
-  rate,
-  onOpen,
-}: {
-  r: Recurring;
-  currency: Currency;
-  rate: number;
-  onOpen: () => void;
-}) {
+function RecurringRow({ r, onOpen }: { r: Recurring; onOpen: () => void }) {
   const pay = usePayRecurring();
   const c = categoryOf(r.category);
   const days = daysUntil(r.next_due);
@@ -188,17 +212,14 @@ function RecurringRow({
           >
             {late && <AlertCircle className="size-3" />}
             {r.active ? dueLabel(r.next_due) : "paused"}
-            <span className="text-muted-foreground">
-              · {money(r.amount, r.currency)}
-              {periodOf(r.period).per}
-            </span>
           </span>
         </span>
-        {r.currency !== currency && (
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
-            ≈ {money(convert(r.amount, r.currency, currency, rate), currency)}
+        <span className="text-right text-sm font-medium tabular-nums">
+          {money(r.amount, r.currency)}
+          <span className="text-xs font-normal text-muted-foreground">
+            {periodOf(r.period).per}
           </span>
-        )}
+        </span>
       </button>
       {r.active && (
         <Button
@@ -218,50 +239,90 @@ function RecurringRow({
 
 // ------------------------------------------------------------------ page
 
+type EntryFilter = "all" | EntryKind;
+
 export function FinancePage() {
-  const [currency, setCurrency] = useCurrency();
+  const [wallet, setWallet] = useWallet();
   const [month, setMonth] = useState(thisMonth);
-  const summary = useSummary(month, currency);
-  const expenses = useExpenses(month);
+  const [filter, setFilter] = useState<EntryFilter>("all");
+  const [catKind, setCatKind] = useState<EntryKind>("expense");
+  const summary = useSummary(month, wallet);
+  const entries = useExpenses(month);
   const recurring = useRecurring();
-  const [expenseDlg, setExpenseDlg] = useState<{ item?: Expense } | null>(null);
+  const [entryDlg, setEntryDlg] = useState<{ item?: Expense; kind?: EntryKind } | null>(null);
   const [recurringDlg, setRecurringDlg] = useState<{ item?: Recurring } | null>(null);
 
-  const s = summary.data;
-  const rate = s?.rate.usd_kzt ?? 0;
-  const delta = s && s.prev_total > 0 ? (s.total - s.prev_total) / s.prev_total : null;
+  const s = summary.data?.currency === wallet ? summary.data : undefined;
   const isNow = month === thisMonth();
-  const upcomingTotal = (s?.upcoming ?? []).reduce(
-    (sum, r) => sum + convert(r.amount, r.currency, currency, rate),
-    0,
-  );
+  const prev = shortMonth(shiftMonth(month, -1));
+  const sign = wallet === "KZT" ? "₸" : "$";
 
+  const mine = (entries.data ?? []).filter(
+    (e) => e.currency === wallet && (filter === "all" || e.kind === filter),
+  );
   const days = new Map<string, Expense[]>();
-  for (const e of expenses.data ?? []) days.set(e.spent_on, [...(days.get(e.spent_on) ?? []), e]);
-  const dayTotal = (list: Expense[]) =>
-    list.reduce((sum, e) => sum + convert(e.amount, e.currency, currency, e.rate), 0);
+  for (const e of mine) days.set(e.spent_on, [...(days.get(e.spent_on) ?? []), e]);
+  const net = (list: Expense[]) =>
+    list.reduce((sum, e) => sum + (e.kind === "income" ? e.amount : -e.amount), 0);
   const today = todayISO();
 
-  const subs = recurring.data ?? [];
-  const active = subs.filter((r) => r.active);
+  const subs = (recurring.data ?? []).filter((r) => r.currency === wallet);
+  const upcomingTotal = (s?.upcoming ?? []).reduce((sum, r) => sum + r.amount, 0);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <PageHeader
         title="Finance"
-        description="Expenses and recurring payments in dollars and tenge. Totals convert at the National Bank of Kazakhstan rate."
+        description="Two separate wallets, tenge and dollars: each shows only its own money, nothing is converted."
         actions={
           <>
-            <CurrencyToggle value={currency} onChange={setCurrency} />
             <Button variant="outline" onClick={() => setRecurringDlg({})}>
               <Repeat /> Recurring
             </Button>
-            <Button onClick={() => setExpenseDlg({})}>
-              <Plus /> Expense
+            <Button variant="outline" onClick={() => setEntryDlg({ kind: "income" })}>
+              <Plus /> Income
+            </Button>
+            <Button onClick={() => setEntryDlg({ kind: "expense" })}>
+              <Minus /> Expense
             </Button>
           </>
         }
       />
+
+      {/* wallet tabs */}
+      <div role="tablist" aria-label="Wallet" className="grid grid-cols-2 gap-3 sm:max-w-md">
+        {CURRENCIES.map((c) => {
+          const on = wallet === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setWallet(c.id)}
+              className={cn(
+                "flex items-center gap-3 rounded-2xl border p-3 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                on
+                  ? "border-primary bg-card shadow-soft ring-1 ring-primary"
+                  : "border-border/70 bg-muted/40 text-muted-foreground hover:bg-card",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex size-10 items-center justify-center rounded-xl text-lg font-semibold",
+                  on ? "bg-primary text-primary-foreground" : "bg-muted",
+                )}
+              >
+                {c.sign}
+              </span>
+              <span>
+                <span className="block font-semibold text-foreground">{c.label}</span>
+                <span className="text-xs">{c.id} wallet</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* hero */}
       <section className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-5 shadow-soft md:p-6">
@@ -309,40 +370,44 @@ export function FinancePage() {
                 </Button>
               )}
             </div>
-            <div className="mt-2 text-sm text-muted-foreground">Spent</div>
+            <div className="mt-2 text-sm text-muted-foreground">Balance this month · {sign}</div>
             {s ? (
               <div className="text-4xl font-semibold tracking-tight tabular-nums md:text-5xl">
-                {money(s.total, currency)}
+                {s.balance > 0 ? "+" : ""}
+                {money(s.balance, wallet)}
               </div>
             ) : (
               <Skeleton className="mt-1 h-12 w-48" />
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              {delta !== null && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-muted-foreground">
-                  {delta > 0 ? (
-                    <TrendingUp className="size-3.5" />
-                  ) : (
-                    <TrendingDown className="size-3.5" />
-                  )}
-                  {delta > 0 ? "+" : "−"}
-                  {Math.abs(Math.round(delta * 100))}% vs {shortMonth(shiftMonth(month, -1))}
-                </span>
-              )}
-              {s && s.count > 0 && (
-                <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground tabular-nums">
-                  paid {money(s.native.USD ?? 0, "USD")} + {money(s.native.KZT ?? 0, "KZT")}
-                </span>
-              )}
-              {s && (
-                <span className="rounded-full bg-muted px-2 py-1 text-muted-foreground">
-                  {s.count} expense{s.count === 1 ? "" : "s"}
-                </span>
-              )}
+            <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+              {(
+                [
+                  ["Income", s?.income, s?.prev_income, INCOME_COLOR, ArrowDownLeft],
+                  ["Spent", s?.spent, s?.prev_spent, SPENT_COLOR, ArrowUpRight],
+                ] as const
+              ).map(([label, v, before, color, Icon]) => (
+                <div key={label} className="rounded-xl bg-muted/60 p-3">
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      className="flex size-5 items-center justify-center rounded-full text-white"
+                      style={{ background: color }}
+                    >
+                      <Icon className="size-3" />
+                    </span>
+                    {label}
+                  </div>
+                  <div className="mt-1 truncate text-lg font-semibold tabular-nums">
+                    {v === undefined ? "—" : money(v, wallet)}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {(v !== undefined && before !== undefined && change(v, before, prev)) || " "}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
           {s && (
-            <MonthsChart months={s.months} current={month} currency={currency} onPick={setMonth} />
+            <MonthsChart months={s.months} current={month} currency={wallet} onPick={setMonth} />
           )}
         </div>
       </section>
@@ -350,14 +415,14 @@ export function FinancePage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile
           icon={Repeat}
-          label="Recurring per month"
-          value={s ? money(s.recurring_monthly, currency) : "—"}
+          label={`Recurring per month · ${sign}`}
+          value={s ? money(s.recurring_monthly, wallet) : "—"}
           hint={s ? `${s.recurring_count} active` : undefined}
         />
         <Tile
           icon={CalendarClock}
           label="Due in the next 14 days"
-          value={s ? money(upcomingTotal, currency) : "—"}
+          value={s ? money(upcomingTotal, wallet) : "—"}
           hint={
             s
               ? s.upcoming.length
@@ -369,10 +434,10 @@ export function FinancePage() {
         <Tile
           icon={Wallet}
           label="Exchange rate"
-          value={rate ? `1 $ = ${rate.toFixed(2)} ₸` : "—"}
+          value={s ? `1 $ = ${s.rate.usd_kzt.toFixed(2)} ₸` : "—"}
           hint={
             s
-              ? `${s.rate.source === "manual" ? "set by you" : "National Bank"} · ${fmtDay(s.rate.day)}`
+              ? `${s.rate.source === "manual" ? "set by you" : s.rate.source === "default" ? "not loaded yet" : "National Bank"} · converter only`
               : undefined
           }
         />
@@ -380,24 +445,31 @@ export function FinancePage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card
-          title="Expenses"
+          title={`Transactions · ${sign}`}
           action={
-            <Button size="sm" variant="ghost" onClick={() => setExpenseDlg({})}>
-              <Plus /> Add
-            </Button>
+            <Pills
+              label="Show"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { id: "all", label: "All" },
+                { id: "expense", label: "Expenses" },
+                { id: "income", label: "Income" },
+              ]}
+            />
           }
         >
-          {expenses.isPending ? (
+          {entries.isPending ? (
             <Skeleton className="h-64" />
           ) : days.size === 0 ? (
             <EmptyState>
-              Nothing logged in {monthLabel(month)}.{" "}
+              Nothing in the {sign} wallet for {monthLabel(month)}.{" "}
               <button
                 type="button"
                 className="text-primary hover:underline"
-                onClick={() => setExpenseDlg({})}
+                onClick={() => setEntryDlg({ kind: filter === "income" ? "income" : "expense" })}
               >
-                Add an expense
+                Add one
               </button>
             </EmptyState>
           ) : (
@@ -406,16 +478,14 @@ export function FinancePage() {
                 <div key={day}>
                   <div className="mb-1 flex items-baseline justify-between px-2 text-xs text-muted-foreground">
                     <span className="font-medium">{day === today ? "Today" : fmtDay(day)}</span>
-                    <span className="tabular-nums">{money(dayTotal(list), currency)}</span>
+                    <span className="tabular-nums">
+                      {net(list) > 0 ? "+" : ""}
+                      {money(net(list), wallet)}
+                    </span>
                   </div>
                   <ul className="grid">
                     {list.map((e) => (
-                      <ExpenseRow
-                        key={e.id}
-                        e={e}
-                        currency={currency}
-                        onOpen={() => setExpenseDlg({ item: e })}
-                      />
+                      <EntryRow key={e.id} e={e} onOpen={() => setEntryDlg({ item: e })} />
                     ))}
                   </ul>
                 </div>
@@ -426,7 +496,7 @@ export function FinancePage() {
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Card
-            title="Recurring"
+            title={`Recurring · ${sign}`}
             action={
               <Button size="sm" variant="ghost" onClick={() => setRecurringDlg({})}>
                 <Plus /> Add
@@ -437,26 +507,21 @@ export function FinancePage() {
               <Skeleton className="h-32" />
             ) : !subs.length ? (
               <EmptyState>
-                Subscriptions, rent, internet: add them once, then tap “Paid” each time.
+                No recurring payments in {sign}. Subscriptions, rent, internet: add them once, then
+                tap “Paid” each time.
               </EmptyState>
             ) : (
               <>
                 <ul className="grid">
-                  {[...active, ...subs.filter((r) => !r.active)].map((r) => (
-                    <RecurringRow
-                      key={r.id}
-                      r={r}
-                      currency={currency}
-                      rate={rate}
-                      onOpen={() => setRecurringDlg({ item: r })}
-                    />
+                  {[...subs.filter((r) => r.active), ...subs.filter((r) => !r.active)].map((r) => (
+                    <RecurringRow key={r.id} r={r} onOpen={() => setRecurringDlg({ item: r })} />
                   ))}
                 </ul>
                 {s && (
                   <div className="mt-2 flex justify-between border-t px-2 pt-2 text-xs text-muted-foreground">
                     <span>Per month</span>
                     <span className="font-medium text-foreground tabular-nums">
-                      {money(s.recurring_monthly, currency)}
+                      {money(s.recurring_monthly, wallet)}
                     </span>
                   </div>
                 )}
@@ -464,13 +529,33 @@ export function FinancePage() {
             )}
           </Card>
 
-          <Card title="By category">
+          <Card
+            title="By category"
+            action={
+              <Pills
+                label="Category totals"
+                value={catKind}
+                onChange={setCatKind}
+                options={[
+                  { id: "expense", label: "Spent" },
+                  { id: "income", label: "Income" },
+                ]}
+              />
+            }
+          >
             {!s ? (
               <Skeleton className="h-32" />
-            ) : !s.by_category.length ? (
-              <p className="text-sm text-muted-foreground">No spending this month yet.</p>
+            ) : (catKind === "expense" ? s.by_category : s.income_by_category).length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No {catKind === "expense" ? "spending" : "income"} in {sign} this month.
+              </p>
             ) : (
-              <CategoryBars rows={s.by_category} currency={currency} total={s.total} />
+              <CategoryBars
+                rows={catKind === "expense" ? s.by_category : s.income_by_category}
+                currency={wallet}
+                total={catKind === "expense" ? s.spent : s.income}
+                color={catKind === "expense" ? SPENT_COLOR : INCOME_COLOR}
+              />
             )}
           </Card>
 
@@ -478,13 +563,14 @@ export function FinancePage() {
         </div>
       </div>
 
-      {expenseDlg && (
+      {entryDlg && (
         <ExpenseDialog
-          key={expenseDlg.item?.id ?? "new"}
+          key={entryDlg.item?.id ?? `new-${entryDlg.kind}`}
           open
-          onOpenChange={(o) => !o && setExpenseDlg(null)}
-          expense={expenseDlg.item}
-          defaultCurrency={currency}
+          onOpenChange={(o) => !o && setEntryDlg(null)}
+          expense={entryDlg.item}
+          defaultCurrency={wallet}
+          defaultKind={entryDlg.kind}
         />
       )}
       {recurringDlg && (
@@ -493,7 +579,7 @@ export function FinancePage() {
           open
           onOpenChange={(o) => !o && setRecurringDlg(null)}
           item={recurringDlg.item}
-          defaultCurrency={currency}
+          defaultCurrency={wallet}
         />
       )}
     </div>

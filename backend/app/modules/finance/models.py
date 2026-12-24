@@ -1,4 +1,4 @@
-"""Finance: expenses and recurring payments (subscriptions, rent) in USD and KZT."""
+"""Finance: expenses, income and recurring payments (subscriptions, rent) in USD and KZT."""
 
 from datetime import date
 from decimal import Decimal
@@ -13,10 +13,13 @@ PERIODS = ("weekly", "monthly", "yearly")
 
 
 class Expense(TimestampMixin, Base):
+    """A money entry: an expense, or income when kind == "income"."""
+
     __tablename__ = "expenses"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="expense", server_default="expense")
     title: Mapped[str] = mapped_column(String(200))
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3))

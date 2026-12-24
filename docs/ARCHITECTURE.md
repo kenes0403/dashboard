@@ -100,10 +100,11 @@
 - Опционально: cover letter тем же пайплайном.
 
 ### Finance
-- `expenses(id, title, amount, currency[USD|KZT], rate, category, spent_on, notes, subscription_id)`: сумма хранится в валюте оплаты; `rate` — тенге за 1 $ на день траты, поэтому итоги за прошлые месяцы не «плывут» при смене курса.
-- `subscriptions(id, name, amount, currency, category, period[weekly|monthly|yearly], next_due, active, url)`: подписки, аренда и другие регулярные платежи. «Paid» (`POST /finance/subscriptions/{id}/pay`) создаёт трату и сдвигает дату на период (31 января + месяц = 28/29 февраля).
-- `fx_rates(day, usd_kzt, source)`: курс на день. Порядок: сохранённый курс (ручной всегда главнее) → RSS Национального банка РК (`nationalbank.kz/rss/get_rates.cfm`) → open.er-api.com → последний известный → 500. Повторная попытка не чаще раза в 15 минут; worker проверяет курс каждые 3 часа (`finance.rate`).
-- `GET /finance/summary?month=&currency=`: итог месяца в выбранной валюте, сравнение с прошлым месяцем, по категориям, 6 месяцев, регулярные платежи в месяц и платежи на ближайшие 14 дней. Конвертер на странице работает по сегодняшнему курсу, его можно задать вручную.
+Доллары и тенге — два отдельных кошелька: каждая запись принадлежит валюте, в которой её заплатили или получили, и сводка считается по одной валюте без пересчёта.
+- `expenses(id, kind[expense|income], title, amount, currency[USD|KZT], rate, category, spent_on, notes, subscription_id)`: расходы и доходы. `rate` (тенге за 1 $ на тот день) хранится справочно.
+- `subscriptions(id, name, amount, currency, category, period[weekly|monthly|yearly], next_due, active, url)`: подписки, аренда и другие регулярные платежи. «Paid» (`POST /finance/subscriptions/{id}/pay`) создаёт расход и сдвигает дату на период (31 января + месяц = 28/29 февраля).
+- `fx_rates(day, usd_kzt, source)`: курс для конвертера. Порядок: сохранённый (ручной всегда главнее) → RSS Нацбанка РК → open.er-api.com → последний известный → 500. Повтор не чаще раза в 15 минут; worker обновляет каждые 3 часа (`finance.rate`).
+- `GET /finance/summary?month=&currency=`: один кошелёк за месяц — доходы, расходы, остаток, сравнение с прошлым месяцем, по категориям (расходы и доходы отдельно), 6 месяцев, регулярные платежи в этой валюте и платежи на 14 дней.
 
 ### Application Tracker
 - `applications(id, job_id, resume_id, status, applied_at, next_action, next_action_at, contact, notes, salary_expectation)` и `application_events(application_id, from_status, to_status, at, note)`.

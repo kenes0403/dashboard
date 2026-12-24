@@ -123,4 +123,5 @@ export type FinanceSummary = S["Summary"];
 export type FxRate = S["RateOut"];
 export type Currency = S["ExpenseOut"]["currency"];
 export type SpendCategory = S["ExpenseOut"]["category"];
+export type EntryKind = S["ExpenseOut"]["kind"];
 export type RecurringPeriod = S["RecurringOut"]["period"];

@@ -1,7 +1,8 @@
-"""Finance API: expenses, recurring payments, the USD/KZT rate and a monthly summary.
+"""Finance API: expenses and income, recurring payments, the USD/KZT rate, monthly summary.
 
-Every amount is stored in the currency it was paid in. Totals convert to the currency
-asked for: an expense at the rate of the day it was spent, a recurring payment at today's.
+Dollars and tenge are two separate wallets: every entry belongs to the currency it was paid
+or received in, and a summary covers one currency only, with no conversion. The rate is
+kept for the converter and stored on each entry for reference.
 """
 
 import calendar
@@ -40,7 +41,14 @@ Category = Literal[
     "entertainment",
     "gifts",
     "other",
+    # income
+    "salary",
+    "freelance",
+    "bonus",
+    "refund",
+    "investment",
 ]
+Kind = Literal["expense", "income"]
 Amount = Field(gt=0, le=Decimal("999999999999.99"), max_digits=14, decimal_places=2)
 PER_MONTH = {"weekly": 52 / 12, "monthly": 1.0, "yearly": 1 / 12}
 
@@ -59,6 +67,7 @@ class RateIn(BaseModel):
 
 
 class ExpenseIn(BaseModel):
+    kind: Kind = "expense"
     title: str = Field(min_length=1, max_length=200)
     amount: Decimal = Amount
     currency: Currency = "KZT"
@@ -68,6 +77,7 @@ class ExpenseIn(BaseModel):
 
 
 class ExpensePatch(BaseModel):
+    kind: Kind | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
     amount: Decimal | None = Field(
         default=None, gt=0, le=Decimal("999999999999.99"), max_digits=14, decimal_places=2
@@ -82,6 +92,7 @@ class ExpenseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    kind: Kind
     title: str
     amount: float
     currency: Currency
@@ -148,22 +159,28 @@ class CategoryTotal(BaseModel):
 
 class MonthTotal(BaseModel):
     month: str  # YYYY-MM
-    total: float
+    spent: float
+    income: float
 
 
 class Summary(BaseModel):
+    """One wallet (currency) for one month. Nothing from the other currency is included."""
+
     month: str
     currency: Currency
-    rate: RateOut
-    total: float  # spent this month, in `currency`
-    count: int
-    prev_total: float  # the month before, same currency
-    native: dict[str, float]  # this month's spending in each currency as paid
-    by_category: list[CategoryTotal]  # biggest first
+    rate: RateOut  # for the converter only
+    spent: float
+    income: float
+    balance: float  # income - spent
+    count: int  # entries this month (both kinds)
+    prev_spent: float  # the month before
+    prev_income: float
+    by_category: list[CategoryTotal]  # spending, biggest first
+    income_by_category: list[CategoryTotal]
     months: list[MonthTotal]  # last 6 months, oldest first
-    recurring_monthly: float  # active recurring payments per month, at today's rate
+    recurring_monthly: float  # active recurring payments in this currency, per month
     recurring_count: int
-    upcoming: list[RecurringOut]  # active, due in the next 14 days or overdue
+    upcoming: list[RecurringOut]  # in this currency: due in the next 14 days or overdue
 
 
 # ------------------------------------------------------------------ helpers
@@ -259,11 +276,18 @@ async def reset_rate(
 
 @router.get("/expenses", response_model=list[ExpenseOut])
 async def list_expenses(
-    month: str | None = Query(default=None, description="YYYY-MM; default: every expense"),
+    month: str | None = Query(default=None, description="YYYY-MM; default: every entry"),
+    currency: Currency | None = None,
+    kind: Kind | None = None,
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[Expense]:
+    """Expenses and income (`kind`), newest first."""
     q = select(Expense).where(Expense.user_id == user.id)
+    if currency:
+        q = q.where(Expense.currency == currency)
+    if kind:
+        q = q.where(Expense.kind == kind)
     if month:
         first, last = _month_bounds(month)
         q = q.where(Expense.spent_on.between(first, last))
@@ -402,10 +426,12 @@ async def pay_subscription(
 @router.get("/summary", response_model=Summary)
 async def summary(
     month: str | None = Query(default=None, description="YYYY-MM; default this month"),
-    currency: Currency = "USD",
+    currency: Currency = "KZT",
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Summary:
+    """The `currency` wallet for a month: income, spending, balance, by category,
+    the last 6 months and this currency's recurring payments."""
     today = date.today()
     month = month or today.strftime("%Y-%m")
     first, last = _month_bounds(month)
@@ -414,61 +440,70 @@ async def summary(
         start = (start - timedelta(days=1)).replace(day=1)
     rows = list(
         await db.scalars(
-            select(Expense).where(Expense.user_id == user.id, Expense.spent_on.between(start, last))
+            select(Expense).where(
+                Expense.user_id == user.id,
+                Expense.currency == currency,
+                Expense.spent_on.between(start, last),
+            )
         )
     )
 
-    def conv(e: Expense) -> float:
-        return rates.convert(float(e.amount), e.currency, currency, e.rate)
-
-    by_month: dict[str, float] = defaultdict(float)
+    by_month: dict[str, dict[str, float]] = defaultdict(lambda: {"expense": 0.0, "income": 0.0})
     for e in rows:
-        by_month[e.spent_on.strftime("%Y-%m")] += conv(e)
+        by_month[e.spent_on.strftime("%Y-%m")][e.kind] += float(e.amount)
     this = [e for e in rows if first <= e.spent_on <= last]
-    cats: dict[str, list[float]] = defaultdict(list)
-    native = {"USD": 0.0, "KZT": 0.0}
-    for e in this:
-        cats[e.category].append(conv(e))
-        native[e.currency] += float(e.amount)
+
+    def by_cat(kind: str) -> list[CategoryTotal]:
+        cats: dict[str, list[float]] = defaultdict(list)
+        for e in this:
+            if e.kind == kind:
+                cats[e.category].append(float(e.amount))
+        out = [
+            CategoryTotal(category=c, total=round(sum(v), 2), count=len(v))  # type: ignore[arg-type]
+            for c, v in cats.items()
+        ]
+        return sorted(out, key=lambda x: -x.total)
 
     months, d = [], start
     while d <= first:
-        key = d.strftime("%Y-%m")
-        months.append(MonthTotal(month=key, total=round(by_month.get(key, 0.0), 2)))
-        d = next_after(d, "monthly")
-    prev_key = months[-2].month if len(months) > 1 else ""
-
-    rate = await rates.rate_for(db)
-    subs = [
-        s
-        for s in await db.scalars(
-            select(Subscription).where(Subscription.user_id == user.id, Subscription.active)
+        m = by_month.get(d.strftime("%Y-%m"), {"expense": 0.0, "income": 0.0})
+        months.append(
+            MonthTotal(
+                month=d.strftime("%Y-%m"),
+                spent=round(m["expense"], 2),
+                income=round(m["income"], 2),
+            )
         )
-    ]
-    recurring = sum(
-        rates.convert(float(s.amount) * PER_MONTH[s.period], s.currency, currency, rate.usd_kzt)
-        for s in subs
+        d = next_after(d, "monthly")
+    cur, prev = months[-1], months[-2]
+
+    subs = list(
+        await db.scalars(
+            select(Subscription).where(
+                Subscription.user_id == user.id,
+                Subscription.active,
+                Subscription.currency == currency,
+            )
+        )
     )
     soon = today + timedelta(days=14)
-    upcoming = sorted((s for s in subs if s.next_due <= soon), key=lambda s: s.next_due)
-
+    rate = await rates.rate_for(db)
     return Summary(
         month=month,
         currency=currency,
         rate=RateOut(usd_kzt=rate.usd_kzt, day=rate.day, source=rate.source),
-        total=round(sum(conv(e) for e in this), 2),
+        spent=cur.spent,
+        income=cur.income,
+        balance=round(cur.income - cur.spent, 2),
         count=len(this),
-        prev_total=round(by_month.get(prev_key, 0.0), 2),
-        native={k: round(v, 2) for k, v in native.items()},
-        by_category=sorted(
-            (
-                CategoryTotal(category=c, total=round(sum(v), 2), count=len(v))  # type: ignore[arg-type]
-                for c, v in cats.items()
-            ),
-            key=lambda x: -x.total,
-        ),
+        prev_spent=prev.spent,
+        prev_income=prev.income,
+        by_category=by_cat("expense"),
+        income_by_category=by_cat("income"),
         months=months,
-        recurring_monthly=round(recurring, 2),
+        recurring_monthly=round(sum(float(s.amount) * PER_MONTH[s.period] for s in subs), 2),
         recurring_count=len(subs),
-        upcoming=[_sub_out(s) for s in upcoming],
+        upcoming=[
+            _sub_out(s) for s in sorted(subs, key=lambda s: s.next_due) if s.next_due <= soon
+        ],
     )
