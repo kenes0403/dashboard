@@ -81,35 +81,51 @@ async def test_offline_uses_last_known(client, monkeypatch):
     assert r["usd_kzt"] == 490 and r["day"] == str(TODAY - timedelta(days=3))
 
 
-async def test_expenses_and_summary(client):
+async def test_wallets_are_separate(client):
     a = await client.post(
         "/finance/expenses",
         json={"title": "Groceries", "amount": "25000", "currency": "KZT", "category": "groceries"},
     )
     assert a.status_code == 201, a.text
-    assert a.json()["rate"] == 500 and a.json()["spent_on"] == str(TODAY)
+    assert a.json()["rate"] == 500 and a.json()["kind"] == "expense"
     await client.post(
         "/finance/expenses",
         json={"title": "Rent", "amount": 600, "currency": "USD", "category": "housing"},
     )
+    await client.post(
+        "/finance/expenses",
+        json={
+            "kind": "income",
+            "title": "Salary",
+            "amount": 5000,
+            "currency": "USD",
+            "category": "salary",
+        },
+    )
     bad = await client.post("/finance/expenses", json={"title": "x", "amount": -1})
     assert bad.status_code == 422
 
-    s = (await client.get("/finance/summary", params={"currency": "USD"})).json()
-    assert s["total"] == 650 and s["count"] == 2
-    assert s["native"] == {"USD": 600, "KZT": 25000}
-    assert [c["category"] for c in s["by_category"]] == ["housing", "groceries"]
-    assert len(s["months"]) == 6 and s["months"][-1] == {"month": MONTH, "total": 650}
-    s = (await client.get("/finance/summary", params={"currency": "KZT"})).json()
-    assert s["total"] == 325000
+    usd = (await client.get("/finance/summary", params={"currency": "USD"})).json()
+    assert usd["spent"] == 600 and usd["income"] == 5000 and usd["balance"] == 4400
+    assert usd["count"] == 2
+    assert [c["category"] for c in usd["by_category"]] == ["housing"]
+    assert [c["category"] for c in usd["income_by_category"]] == ["salary"]
+    assert usd["months"][-1] == {"month": MONTH, "spent": 600, "income": 5000}
+    kzt = (await client.get("/finance/summary", params={"currency": "KZT"})).json()
+    # the dollar rent never shows up in tenge
+    assert kzt["spent"] == 25000 and kzt["income"] == 0 and kzt["balance"] == -25000
+    assert [c["category"] for c in kzt["by_category"]] == ["groceries"]
 
-    lst = (await client.get("/finance/expenses", params={"month": MONTH})).json()
-    assert len(lst) == 2
+    only = (await client.get("/finance/expenses", params={"currency": "KZT"})).json()
+    assert [e["title"] for e in only] == ["Groceries"]
+    inc = (await client.get("/finance/expenses", params={"kind": "income"})).json()
+    assert [e["title"] for e in inc] == ["Salary"]
+
     eid = a.json()["id"]
     r = await client.patch(f"/finance/expenses/{eid}", json={"amount": 30000, "notes": "x"})
     assert r.json()["amount"] == 30000 and r.json()["notes"] == "x"
     assert (await client.delete(f"/finance/expenses/{eid}")).status_code == 204
-    assert (await client.get("/finance/summary")).json()["total"] == 600
+    assert (await client.get("/finance/summary")).json()["spent"] == 0
 
 
 async def test_recurring_pay(client):
@@ -144,17 +160,20 @@ async def test_recurring_pay(client):
     ).json()
     assert y["monthly"] == 2
 
-    summ = (await client.get("/finance/summary")).json()
-    assert summ["recurring_monthly"] == 12 + 600 + 2 and summ["recurring_count"] == 3
+    summ = (await client.get("/finance/summary", params={"currency": "USD"})).json()
+    assert summ["recurring_monthly"] == 12 + 2 and summ["recurring_count"] == 2
     assert [u["name"] for u in summ["upcoming"]] == ["Netflix"]
+    kzt = (await client.get("/finance/summary", params={"currency": "KZT"})).json()
+    assert kzt["recurring_monthly"] == 300000 and kzt["recurring_count"] == 1
 
     paid = (await client.post(f"/finance/subscriptions/{s['id']}/pay")).json()
     assert paid["expense"]["title"] == "Netflix" and paid["expense"]["subscription_id"] == s["id"]
     assert paid["subscription"]["next_due"] == str(next_after(due, "monthly"))
-    assert (await client.get("/finance/summary")).json()["total"] == 12
+    usd = {"currency": "USD"}
+    assert (await client.get("/finance/summary", params=usd)).json()["spent"] == 12
 
     await client.patch(f"/finance/subscriptions/{y['id']}", json={"active": False})
-    assert (await client.get("/finance/summary")).json()["recurring_count"] == 2
+    assert (await client.get("/finance/summary", params=usd)).json()["recurring_count"] == 1
     assert (await client.delete(f"/finance/subscriptions/{s['id']}")).status_code == 204
     # the payment already logged stays
-    assert (await client.get("/finance/summary")).json()["total"] == 12
+    assert (await client.get("/finance/summary", params=usd)).json()["spent"] == 12

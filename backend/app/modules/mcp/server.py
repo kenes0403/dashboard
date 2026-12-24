@@ -57,9 +57,9 @@ mcp = MCPServer(
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
         "books and other study resources (To learn = backlog, In progress, Done) with progress; "
-        "status shelf is the Library, a hidden list of saved courses. Finance tracks expenses "
-        "and recurring payments (subscriptions, rent) in USD or KZT (tenge); totals convert "
-        "at the National Bank of Kazakhstan rate."
+        "status shelf is the Library, a hidden list of saved courses. Finance tracks expenses, "
+        "income and recurring payments (subscriptions, rent) in two separate wallets, USD and "
+        "KZT (tenge), never converted into each other."
     ),
 )
 
@@ -419,6 +419,11 @@ FinCategory = Literal[
     "entertainment",
     "gifts",
     "other",
+    "salary",
+    "freelance",
+    "bonus",
+    "refund",
+    "investment",
 ]
 
 
@@ -431,12 +436,16 @@ async def add_expense(
     category: FinCategory = "other",
     spent_on: date | None = None,
     notes: str | None = None,
+    kind: Literal["expense", "income"] = "expense",
 ) -> dict[str, Any]:
-    """Log an expense. currency USD or KZT (tenge, ₸); spent_on defaults to today.
-    Rent goes to housing; phone, internet, electricity to utilities."""
+    """Log an expense, or income with kind="income" (categories salary, freelance, bonus,
+    refund, investment, gifts, other). currency USD or KZT (tenge, ₸): dollars and tenge
+    are separate wallets, never mixed. spent_on defaults to today. Rent goes to housing;
+    phone, internet, electricity to utilities."""
     async with _session(ctx) as (db, user):
         try:
             body = fin.ExpenseIn(
+                kind=kind,
                 title=title,
                 amount=round(amount, 2),  # type: ignore[arg-type]
                 currency=currency,
@@ -450,23 +459,30 @@ async def add_expense(
 
 
 @mcp.tool()
-async def list_expenses(ctx: Context, month: str | None = None) -> list[dict[str, Any]]:
-    """Expenses of a month (YYYY-MM, default this month), newest first, each in the
-    currency it was paid in, with `rate` = KZT per USD on that day."""
+async def list_expenses(
+    ctx: Context, month: str | None = None, currency: Currency | None = None
+) -> list[dict[str, Any]]:
+    """Expenses and income (`kind`) of a month (YYYY-MM, default this month), newest first,
+    optionally one currency only."""
     async with _session(ctx) as (db, user):
         rows = await fin.list_expenses(
-            month=month or date.today().strftime("%Y-%m"), user=user, db=db
+            month=month or date.today().strftime("%Y-%m"),
+            currency=currency,
+            kind=None,
+            user=user,
+            db=db,
         )
         return [_dump(e, fin.ExpenseOut) for e in rows]
 
 
 @mcp.tool()
 async def finance_summary(
-    ctx: Context, month: str | None = None, currency: Currency = "USD"
+    ctx: Context, month: str | None = None, currency: Currency = "KZT"
 ) -> dict[str, Any]:
-    """A month's spending (YYYY-MM, default this month) converted to `currency`: total,
-    by category, the last 6 months, recurring payments per month, payments due in the next
-    14 days, and today's USD→KZT rate."""
+    """One wallet (USD or KZT, never converted) for a month (YYYY-MM, default this month):
+    income, spending, balance, by category, the last 6 months, recurring payments in that
+    currency and those due in the next 14 days, plus today's USD→KZT rate. Call it once
+    per currency for the full picture."""
     async with _session(ctx) as (db, user):
         out = await fin.summary(month=month, currency=currency, user=user, db=db)
         return out.model_dump(mode="json")

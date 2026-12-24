@@ -1,6 +1,9 @@
 import {
+  Award,
   Baby,
+  BadgeDollarSign,
   BookOpen,
+  Briefcase,
   Bus,
   Clapperboard,
   Gift,
@@ -8,7 +11,10 @@ import {
   Home,
   Package,
   Plane,
+  Laptop,
+  LineChart,
   Repeat,
+  Undo2,
   ShoppingBag,
   ShoppingBasket,
   UtensilsCrossed,
@@ -16,11 +22,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { Currency, RecurringPeriod, SpendCategory } from "@/api/client";
+import type { Currency, EntryKind, RecurringPeriod, SpendCategory } from "@/api/client";
 
+/** Tenge first: the everyday wallet. */
 export const CURRENCIES: { id: Currency; sign: string; label: string }[] = [
-  { id: "USD", sign: "$", label: "US dollar" },
   { id: "KZT", sign: "₸", label: "Tenge" },
+  { id: "USD", sign: "$", label: "US dollar" },
 ];
 
 export const CATEGORIES: { id: SpendCategory; label: string; icon: LucideIcon }[] = [
@@ -39,10 +46,21 @@ export const CATEGORIES: { id: SpendCategory; label: string; icon: LucideIcon }[
   { id: "gifts", label: "Gifts", icon: Gift },
   { id: "other", label: "Other", icon: Package },
 ];
-const CAT = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<
-  SpendCategory,
-  (typeof CATEGORIES)[number]
->;
+export const INCOME_CATEGORIES: { id: SpendCategory; label: string; icon: LucideIcon }[] = [
+  { id: "salary", label: "Salary", icon: Briefcase },
+  { id: "freelance", label: "Freelance", icon: Laptop },
+  { id: "bonus", label: "Bonus", icon: Award },
+  { id: "investment", label: "Investments", icon: LineChart },
+  { id: "refund", label: "Refund", icon: Undo2 },
+  { id: "gifts", label: "Gifts", icon: Gift },
+  { id: "other", label: "Other", icon: BadgeDollarSign },
+];
+export const categoriesFor = (kind: EntryKind) =>
+  kind === "income" ? INCOME_CATEGORIES : CATEGORIES;
+
+const CAT = Object.fromEntries(
+  [...INCOME_CATEGORIES, ...CATEGORIES].map((c) => [c.id, c]),
+) as Record<SpendCategory, (typeof CATEGORIES)[number]>;
 export const categoryOf = (id: SpendCategory) => CAT[id] ?? CAT.other;
 
 export const PERIODS: { id: RecurringPeriod; label: string; per: string }[] = [
