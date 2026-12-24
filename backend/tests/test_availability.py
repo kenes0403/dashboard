@@ -9,6 +9,8 @@ pytestmark = pytest.mark.usefixtures("bypass_auth")
 
 CT = ZoneInfo("America/Chicago")
 MON = date(2026, 12, 21)
+# the API test asks for real availability, which skips past days: keep it in the future
+WEEK = date(2035, 12, 24)  # a Monday
 EARLY = datetime(2026, 12, 1, tzinfo=UTC)  # "now" well before the tested days
 
 
@@ -71,33 +73,33 @@ async def test_availability_api(client):
 
     ev = {
         "title": "Interview",
-        "start": at(MON, 10).isoformat(),
-        "end": at(MON, 11).isoformat(),
+        "start": at(WEEK, 10).isoformat(),
+        "end": at(WEEK, 11).isoformat(),
     }
     eid = (await client.post("/calendar/events", json=ev)).json()["id"]
-    allday = {"title": "Holiday", "all_day": True, "start_date": "2026-12-22"}
+    allday = {"title": "Holiday", "all_day": True, "start_date": "2035-12-25"}
     aid = (await client.post("/calendar/events", json=allday)).json()["id"]
 
     out = (
         await client.get(
             "/calendar/availability",
-            params={"start": "2026-12-21", "end": "2026-12-27", "tz": "America/Chicago"},
+            params={"start": "2035-12-24", "end": "2035-12-30", "tz": "America/Chicago"},
         )
     ).json()
     assert out["tz_label"] == "CST"
     assert out["text"].splitlines() == [
         "Here is my availability (all times CST):",
-        "• Mon, Dec 21: 8:30–10 AM, 11 AM–3 PM",
-        "• Tue, Dec 22: 8:30 AM–3 PM",
-        "• Wed, Dec 23: 8:30 AM–3 PM",
-        "• Thu, Dec 24: 8:30 AM–3 PM",
-        "• Fri, Dec 25: 8:30 AM–3 PM",
+        "• Mon, Dec 24: 8:30–10 AM, 11 AM–3 PM",
+        "• Tue, Dec 25: 8:30 AM–3 PM",
+        "• Wed, Dec 26: 8:30 AM–3 PM",
+        "• Thu, Dec 27: 8:30 AM–3 PM",
+        "• Fri, Dec 28: 8:30 AM–3 PM",
     ]
     assert len(out["days"]) == 7 and out["days"][5]["slots"] == []
 
     too_long = {"start": "2026-12-01", "end": "2027-02-01"}
     assert (await client.get("/calendar/availability", params=too_long)).status_code == 422
-    bad_tz = {"start": "2026-12-21", "end": "2026-12-21", "tz": "Mars/Base"}
+    bad_tz = {"start": "2035-12-24", "end": "2035-12-24", "tz": "Mars/Base"}
     assert (await client.get("/calendar/availability", params=bad_tz)).status_code == 422
 
     for path in (f"/calendar/routines/{rid}", f"/calendar/routines/{pid}"):

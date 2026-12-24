@@ -4,6 +4,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { ApplicationsPage } from "@/pages/ApplicationsPage";
 import { CalendarPage } from "@/pages/CalendarPage";
 import { EducationPage } from "@/pages/EducationPage";
+import { FinancePage } from "@/pages/FinancePage";
 import { HabitsPage } from "@/pages/HabitsPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
 import { PrepPage } from "@/pages/PrepPage";
@@ -29,16 +30,6 @@ const interviewsRoute = createRoute({
   }),
 });
 
-// ?track=support opens the Support / SysAdmin board (links from must-do quotas)
-const applicationsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/applications",
-  component: ApplicationsPage,
-  validateSearch: (s: Record<string, unknown>): { track?: "devops" | "support" } => ({
-    track: s.track === "support" || s.track === "devops" ? s.track : undefined,
-  }),
-});
-
 // Metrics and Productivity now live on the Habits page; keep old links working
 const moved = (path: string, hash?: string) =>
   createRoute({
@@ -57,8 +48,9 @@ const routeTree = rootRoute.addChildren([
   page("/tasks", ProjectsPage),
   page("/tasks/$boardId", BoardPage),
   page("/education", EducationPage),
+  page("/finance", FinancePage),
   moved("/productivity", "focus"),
-  applicationsRoute,
+  page("/applications", ApplicationsPage),
   interviewsRoute,
   page("/scripts", ScriptsPage),
   page("/prep", PrepPage),

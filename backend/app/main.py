@@ -15,6 +15,7 @@ from app.modules.calendar.availability import router as availability_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.education.router import router as education_router
+from app.modules.finance.router import router as finance_router
 from app.modules.google.router import router as google_router
 from app.modules.interviews.router import router as interviews_router
 from app.modules.mcp import server as mcp_server
@@ -54,6 +55,7 @@ app.include_router(google_router)
 for r in (
     dashboard_router,
     education_router,
+    finance_router,
     scripts_router,
     applications_router,
     interviews_router,

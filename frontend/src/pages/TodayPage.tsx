@@ -20,8 +20,6 @@ import { ColorDot } from "@/components/common";
 import { kindOf, progressLabel } from "@/components/education/kinds";
 import { ProgressUpdate } from "@/components/education/ProgressUpdate";
 import { ProgressBar } from "@/components/education/ResourceCard";
-import { isQuota } from "@/components/habits/quota";
-import { QuotaTile } from "@/components/habits/QuotaTile";
 import { ProjectTag } from "@/components/kanban/ProjectTag";
 import { MetricQuickInput } from "@/components/metrics/MetricQuickInput";
 import { Button } from "@/components/ui/button";
@@ -319,32 +317,11 @@ function FocusTasks({ dueTasks, doing }: { dueTasks: TodayTask[]; doing: TodayTa
   );
 }
 
-/** Daily quotas ("apply to 10 jobs with a custom resume"); hidden when none is due. */
-function MustDo() {
-  const today = todayISO();
-  const habits = useHabits(today);
-  const due = (habits.data ?? []).filter((h) => h.due_today && isQuota(h));
-  if (!due.length) return null;
-  const done = due.filter((h) => h.done_today).length;
-  return (
-    <Panel
-      title={`Must do today · ${done}/${due.length}`}
-      action={<More to="/habits">Habits</More>}
-    >
-      <div className="grid gap-2">
-        {due.map((h) => (
-          <QuotaTile key={h.id} habit={h} today={today} compact />
-        ))}
-      </div>
-    </Panel>
-  );
-}
-
 function Habits() {
   const today = todayISO();
   const habits = useHabits(today);
   const toggle = useToggleCheck();
-  const due = (habits.data ?? []).filter((h) => h.due_today && !isQuota(h));
+  const due = (habits.data ?? []).filter((h) => h.due_today);
   return (
     <Panel title="Habits" action={<More to="/habits">All</More>}>
       {habits.isPending ? (
@@ -554,19 +531,7 @@ export function TodayPage() {
                 {Math.round(progress * 100)}%
               </span>
             </div>
-            <div
-              className={cn(
-                "grid grid-cols-2 gap-x-6 gap-y-3",
-                s?.quotas_due ? "sm:grid-cols-5" : "sm:grid-cols-4",
-              )}
-            >
-              {s && s.quotas_due > 0 && (
-                <Stat
-                  label="Must do"
-                  value={`${s.quotas_done}/${s.quotas_due}`}
-                  sub={s.quotas_done === s.quotas_due ? "all done" : "quotas today"}
-                />
-              )}
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
               <Stat
                 label="Habits"
                 value={s ? `${s.habits_done}/${s.habits_due}` : "—"}
@@ -614,7 +579,6 @@ export function TodayPage() {
           <Learning />
         </div>
         <div className="flex flex-col gap-5">
-          <MustDo />
           <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />
           <Habits />
           <Metrics />

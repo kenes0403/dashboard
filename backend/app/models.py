@@ -15,6 +15,7 @@ from app.modules.dashboard.models import (
     Task,
 )
 from app.modules.education.models import LearningLog, LearningResource
+from app.modules.finance.models import Expense, FxRate, Subscription
 from app.modules.google.models import GoogleAccount
 from app.modules.interviews.models import CandidateProfile, InterviewProcess, InterviewRound
 from app.modules.mcp.models import ApiToken
@@ -32,6 +33,9 @@ __all__ = [
     "Base",
     "CalendarEvent",
     "CandidateProfile",
+    "Expense",
+    "FxRate",
+    "Subscription",
     "InterviewProcess",
     "InterviewRound",
     "LearningLog",

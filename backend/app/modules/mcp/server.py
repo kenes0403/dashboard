@@ -38,6 +38,7 @@ from app.modules.dashboard.schemas import (
     TodoPatch,
 )
 from app.modules.education import router as edu
+from app.modules.finance import router as fin
 from app.modules.interviews import router as iv
 from app.modules.mcp.models import ApiToken
 from app.modules.mcp.tokens import hash_token
@@ -50,16 +51,15 @@ mcp = MCPServer(
     instructions=(
         "LifeOS is the user's personal dashboard. Projects are Trello-style boards with "
         "columns (Backlog, To do, In progress, Done) and tasks. Quick to-dos are a separate "
-        "flat checklist for small errands. Applications is the job-application tracker with two "
-        "boards (track devops = the main DevOps/SRE search, support = a daily batch of support / "
-        "sysadmin roles) and a custom_resume flag; moving an application to interview/offer "
-        "creates an interview card with an AI company brief. Habits can be daily quotas "
-        "(must_do: e.g. apply to 10 jobs with a custom resume), counted from applications "
-        "automatically. Call list_projects / get_board first to learn ids. Dates are ISO "
+        "flat checklist for small errands. Applications is the job-application tracker; "
+        "moving an application to interview/offer creates an interview card with an AI "
+        "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
         "books and other study resources (To learn = backlog, In progress, Done) with progress; "
-        "status shelf is the Library, a hidden list of saved courses."
+        "status shelf is the Library, a hidden list of saved courses. Finance tracks expenses "
+        "and recurring payments (subscriptions, rent) in USD or KZT (tenge); totals convert "
+        "at the National Bank of Kazakhstan rate."
     ),
 )
 
@@ -234,21 +234,6 @@ async def today(ctx: Context, day: date | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def must_do(ctx: Context, day: date | None = None) -> list[dict[str, Any]]:
-    """Daily quotas ("must do" habits such as "apply to 10 jobs with a custom resume") due
-    on `day` (default today), with how many are done. Quotas with a source are counted
-    from the applications tracker automatically."""
-    async with _session(ctx) as (db, user):
-        habits = await dash.list_habits(today=day, include_archived=False, user=user, db=db)
-        return [
-            {k: h.model_dump(mode="json")[k] for k in ("id", "name", "target", "source")}
-            | {"done": h.count_today, "complete": h.done_today, "streak": h.current_streak}
-            for h in habits
-            if h.due_today and (h.target > 1 or h.source)
-        ]
-
-
-@mcp.tool()
 async def my_availability(
     ctx: Context, start: date | None = None, days: int = 7, timezone: str | None = None
 ) -> dict[str, Any]:
@@ -416,10 +401,115 @@ async def update_learning_progress(ctx: Context, resource_id: int, value: float)
         return r.model_dump(mode="json")
 
 
+# ------------------------------------------------------------------ finance
+
+Currency = Literal["USD", "KZT"]
+FinCategory = Literal[
+    "housing",
+    "utilities",
+    "groceries",
+    "eating_out",
+    "transport",
+    "subscriptions",
+    "health",
+    "education",
+    "kids",
+    "shopping",
+    "travel",
+    "entertainment",
+    "gifts",
+    "other",
+]
+
+
+@mcp.tool()
+async def add_expense(
+    ctx: Context,
+    title: str,
+    amount: float,
+    currency: Currency = "KZT",
+    category: FinCategory = "other",
+    spent_on: date | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Log an expense. currency USD or KZT (tenge, ₸); spent_on defaults to today.
+    Rent goes to housing; phone, internet, electricity to utilities."""
+    async with _session(ctx) as (db, user):
+        try:
+            body = fin.ExpenseIn(
+                title=title,
+                amount=round(amount, 2),  # type: ignore[arg-type]
+                currency=currency,
+                category=category,
+                spent_on=spent_on,
+                notes=notes,
+            )
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        return _dump(await fin.create_expense(body=body, user=user, db=db), fin.ExpenseOut)
+
+
+@mcp.tool()
+async def list_expenses(ctx: Context, month: str | None = None) -> list[dict[str, Any]]:
+    """Expenses of a month (YYYY-MM, default this month), newest first, each in the
+    currency it was paid in, with `rate` = KZT per USD on that day."""
+    async with _session(ctx) as (db, user):
+        rows = await fin.list_expenses(
+            month=month or date.today().strftime("%Y-%m"), user=user, db=db
+        )
+        return [_dump(e, fin.ExpenseOut) for e in rows]
+
+
+@mcp.tool()
+async def finance_summary(
+    ctx: Context, month: str | None = None, currency: Currency = "USD"
+) -> dict[str, Any]:
+    """A month's spending (YYYY-MM, default this month) converted to `currency`: total,
+    by category, the last 6 months, recurring payments per month, payments due in the next
+    14 days, and today's USD→KZT rate."""
+    async with _session(ctx) as (db, user):
+        out = await fin.summary(month=month, currency=currency, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
+@mcp.tool()
+async def list_recurring_payments(ctx: Context) -> list[dict[str, Any]]:
+    """Subscriptions, rent and other recurring payments with amount, period and next due."""
+    async with _session(ctx) as (db, user):
+        rows = await fin.list_subscriptions(user=user, db=db)
+        return [r.model_dump(mode="json") for r in rows]
+
+
+@mcp.tool()
+async def add_recurring_payment(
+    ctx: Context,
+    name: str,
+    amount: float,
+    next_due: date,
+    currency: Currency = "USD",
+    period: Literal["weekly", "monthly", "yearly"] = "monthly",
+    category: FinCategory = "subscriptions",
+) -> dict[str, Any]:
+    """Add a subscription or other recurring payment (rent: category housing)."""
+    async with _session(ctx) as (db, user):
+        try:
+            body = fin.RecurringIn(
+                name=name,
+                amount=round(amount, 2),  # type: ignore[arg-type]
+                currency=currency,
+                period=period,
+                category=category,
+                next_due=next_due,
+            )
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        out = await fin.create_subscription(body=body, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
 # ------------------------------------------------------------------ job applications
 
 AppStatus = Literal["applied", "interview", "offer", "rejected", "withdrawn"]
-Track = Literal["devops", "support"]
 
 
 def _app(a: Any) -> dict[str, Any]:
@@ -434,14 +524,12 @@ async def list_applications(
     ctx: Context,
     status: AppStatus | None = None,
     search: str | None = None,
-    track: Track | None = None,
     include_archived: bool = False,
     limit: int = 50,
 ) -> dict[str, Any]:
-    """Job applications, newest first. Filter by status, track (devops = DevOps/SRE search,
-    support = support / sysadmin roles) and/or a company/title substring."""
+    """Job applications, newest first. Filter by status and/or a company/title substring."""
     async with _session(ctx) as (db, user):
-        rows = await apps.list_applications(track=track, user=user, db=db)
+        rows = await apps.list_applications(user=user, db=db)
         q = (search or "").casefold()
         hits = [
             a
@@ -465,12 +553,8 @@ async def add_application(
     applied_on: date | None = None,
     status: AppStatus = "applied",
     notes: str | None = None,
-    track: Track | None = None,
-    custom_resume: bool = False,
 ) -> dict[str, Any]:
-    """Add a job application. Status interview/offer also creates the interview card.
-    track is guessed from the title when left out (support / sysadmin titles -> support).
-    custom_resume: sent with a resume tailored to this posting (counts toward daily quotas)."""
+    """Add a job application. Status interview/offer also creates the interview card."""
     async with _session(ctx) as (db, user):
         body = apps.ApplicationIn(
             company=company,
@@ -482,8 +566,6 @@ async def add_application(
             applied_on=applied_on or date.today(),
             status=status,
             notes=notes,
-            track=track,
-            custom_resume=custom_resume,
         )
         return _app(await apps.create_application(body=body, user=user, db=db))
 
@@ -495,20 +577,14 @@ async def update_application(
     status: AppStatus | None = None,
     notes: str | None = None,
     archived: bool | None = None,
-    track: Track | None = None,
-    custom_resume: bool | None = None,
 ) -> dict[str, Any]:
-    """Change an application's status, notes, archived flag, track or custom-resume flag.
-    Moving to interview/offer creates the interview card with an AI company brief
-    (if there is none yet)."""
-    given = {
-        "status": status,
-        "notes": notes,
-        "archived": archived,
-        "track": track,
-        "custom_resume": custom_resume,
+    """Change an application's status, notes or archived flag. Moving to interview/offer
+    creates the interview card with an AI company brief (if there is none yet)."""
+    fields: dict[str, Any] = {
+        k: v
+        for k, v in {"status": status, "notes": notes, "archived": archived}.items()
+        if v is not None
     }
-    fields: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
     async with _session(ctx) as (db, user):
         body = apps.ApplicationPatch(**fields)
         a = await apps.update_application(aid=application_id, body=body, user=user, db=db)

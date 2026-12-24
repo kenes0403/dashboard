@@ -6,6 +6,7 @@ import {
   Flame,
   GraduationCap,
   ListTodo,
+  Wallet,
   MessageSquareText,
   Sun,
 } from "lucide-react";
@@ -19,6 +20,7 @@ export const NAV_GROUPS = [
       { to: "/habits", label: "Habits & metrics", icon: Flame },
       { to: "/tasks", label: "Projects", icon: ListTodo },
       { to: "/education", label: "Education", icon: BookOpenCheck },
+      { to: "/finance", label: "Finance", icon: Wallet },
     ],
   },
   {

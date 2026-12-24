@@ -6,12 +6,6 @@ import { api, unwrap, type Application, type ApplicationIn, type ApplicationPatc
 const ak = { list: ["applications", "list"] as const };
 const interviewsList = ["interviews", "list"] as const;
 
-/** Applications feed daily quotas ("apply to 10 jobs"): refresh habits, checks and Today. */
-function refreshQuotas(qc: ReturnType<typeof useQueryClient>) {
-  for (const p of ["habits", "checks", "today", "progress"])
-    qc.invalidateQueries({ queryKey: ["dashboard", p] });
-}
-
 export function useApplications() {
   return useQuery({
     queryKey: ak.list,
@@ -29,7 +23,6 @@ function usePut() {
     );
     // a status change can create an interview card
     if (a.interview_id) qc.invalidateQueries({ queryKey: interviewsList });
-    refreshQuotas(qc);
   };
 }
 
@@ -40,7 +33,6 @@ export function useImportApplications() {
       unwrap(await api.POST("/applications/import", { body: { csv } })),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ak.list });
-      refreshQuotas(qc);
       if (r.interviews.length) qc.invalidateQueries({ queryKey: interviewsList });
       const parts = [`${r.created} new`, `${r.updated} updated`, `${r.unchanged} unchanged`];
       if (r.interviews.length) parts.push(`${r.interviews.length} interview card(s) created`);
@@ -81,9 +73,6 @@ export function useDeleteApplication() {
   return useMutation({
     mutationFn: async (id: number) =>
       unwrap(await api.DELETE("/applications/{aid}", { params: { path: { aid: id } } })),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ak.list });
-      refreshQuotas(qc);
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.list }),
   });
 }
