@@ -40,7 +40,7 @@ const WALLET_KEY = "lifeos.finance.wallet";
 
 function useWallet(): [Currency, (c: Currency) => void] {
   const [c, setC] = useState<Currency>(() =>
-    localStorage.getItem(WALLET_KEY) === "USD" ? "USD" : "KZT",
+    localStorage.getItem(WALLET_KEY) === "KZT" ? "KZT" : "USD",
   );
   return [
     c,
@@ -273,7 +273,7 @@ export function FinancePage() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <PageHeader
         title="Finance"
-        description="Two separate wallets, tenge and dollars: each shows only its own money, nothing is converted."
+        description="Two separate wallets, dollars and tenge: each shows only its own money, nothing is converted."
         actions={
           <>
             <Button variant="outline" onClick={() => setRecurringDlg({})}>
