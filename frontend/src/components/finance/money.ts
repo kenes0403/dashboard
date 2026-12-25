@@ -24,10 +24,10 @@ import {
 
 import type { Currency, EntryKind, RecurringPeriod, SpendCategory } from "@/api/client";
 
-/** Tenge first: the everyday wallet. */
+/** Dollars first: the default wallet. */
 export const CURRENCIES: { id: Currency; sign: string; label: string }[] = [
-  { id: "KZT", sign: "₸", label: "Tenge" },
   { id: "USD", sign: "$", label: "US dollar" },
+  { id: "KZT", sign: "₸", label: "Tenge" },
 ];
 
 export const CATEGORIES: { id: SpendCategory; label: string; icon: LucideIcon }[] = [
