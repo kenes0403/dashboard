@@ -7,7 +7,6 @@ import {
   GraduationCap,
   ListTodo,
   Wallet,
-  MessageSquareText,
   Sun,
 } from "lucide-react";
 
@@ -28,7 +27,6 @@ export const NAV_GROUPS = [
     items: [
       { to: "/applications", label: "Applications", icon: ClipboardList },
       { to: "/interviews", label: "Interviews", icon: Briefcase },
-      { to: "/scripts", label: "Scripts", icon: MessageSquareText },
       { to: "/prep", label: "Interview prep", icon: GraduationCap },
     ],
   },

@@ -106,6 +106,11 @@
 - `fx_rates(day, usd_kzt, source)`: курс для конвертера. Порядок: сохранённый (ручной всегда главнее) → RSS Нацбанка РК → open.er-api.com → последний известный → 500. Повтор не чаще раза в 15 минут; worker обновляет каждые 3 часа (`finance.rate`).
 - `GET /finance/summary?month=&currency=`: один кошелёк за месяц — доходы, расходы, остаток, сравнение с прошлым месяцем, по категориям (расходы и доходы отдельно), 6 месяцев, регулярные платежи в этой валюте и платежи на 14 дней.
 
+### Interview prep
+- Банк вопросов лежит markdown-файлами в `backend/app/modules/prep/qa/<раздел>/<NN-тема>.md`. Разделы: DevOps & Cloud, SRE & Reliability, System design, Coding & scripting, Behavioral, Recruiter/HM & offer (список и порядок в `bank.py`). У вопроса: уровень (junior/mid/senior), краткий ответ «Say this first», подробности, уточняющие вопросы с ответами и типичные ошибки. Формат описан в `bank.py`.
+- `prep_progress(user_id, question_id, status[known|review|null], notes)`: отметка и свои заметки (для Behavioral это собственная STAR-история). `PUT /prep/progress`, `PUT /prep/notes`; строка удаляется, когда нет ни отметки, ни заметок.
+- На странице: вкладки разделов с прогрессом, темы, поиск, фильтр и режим Practice (карточки: сначала «Review», потом неотмеченные).
+
 ### Application Tracker
 - `applications(id, job_id, resume_id, status, applied_at, next_action, next_action_at, contact, notes, salary_expectation)` и `application_events(application_id, from_status, to_status, at, note)`.
 - Канбан: **Saved → Applied → Screening → Interview → Offer → Rejected / Ghosted** (автоматически в Ghosted через 21 день без движения).
