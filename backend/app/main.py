@@ -23,7 +23,6 @@ from app.modules.mcp.tokens import router as tokens_router
 from app.modules.prep.router import router as prep_router
 from app.modules.push.reminders import router as reminders_router
 from app.modules.push.router import router as push_router
-from app.modules.scripts.router import router as scripts_router
 from app.modules.system.router import router as system_router
 from app.tasks import task_app
 
@@ -56,7 +55,6 @@ for r in (
     dashboard_router,
     education_router,
     finance_router,
-    scripts_router,
     applications_router,
     interviews_router,
     prep_router,

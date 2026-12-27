@@ -23,7 +23,11 @@ NEW = ("hiring_manager", "technical", "behavioral", "final", "offer")
 
 
 def upgrade() -> None:
-    from app.modules.scripts.stages import STAGE_SCRIPTS
+    # The Scripts module was removed later (0032); a fresh database has no users here anyway.
+    try:
+        from app.modules.scripts.stages import STAGE_SCRIPTS
+    except ImportError:
+        STAGE_SCRIPTS = []
 
     conn = op.get_bind()
     conn.execute(

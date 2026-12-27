@@ -8,7 +8,6 @@ import { FinancePage } from "@/pages/FinancePage";
 import { HabitsPage } from "@/pages/HabitsPage";
 import { InterviewsPage } from "@/pages/InterviewsPage";
 import { PrepPage } from "@/pages/PrepPage";
-import { ScriptsPage } from "@/pages/ScriptsPage";
 import { BoardPage, ProjectsPage } from "@/pages/TasksPage";
 import { TodayPage } from "@/pages/TodayPage";
 
@@ -52,7 +51,6 @@ const routeTree = rootRoute.addChildren([
   moved("/productivity", "focus"),
   page("/applications", ApplicationsPage),
   interviewsRoute,
-  page("/scripts", ScriptsPage),
   page("/prep", PrepPage),
 ]);
 

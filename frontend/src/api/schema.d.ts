@@ -787,42 +787,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/scripts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Scripts */
-        get: operations["list_scripts_scripts_get"];
-        put?: never;
-        /** Create Script */
-        post: operations["create_script_scripts_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/scripts/{script_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Script */
-        delete: operations["delete_script_scripts__script_id__delete"];
-        options?: never;
-        head?: never;
-        /** Update Script */
-        patch: operations["update_script_scripts__script_id__patch"];
-        trace?: never;
-    };
     "/applications": {
         parameters: {
             query?: never;
@@ -1044,7 +1008,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bank */
+        /**
+         * Bank
+         * @description Every section → topic → question, with the user's mark and notes.
+         */
         get: operations["bank_prep_get"];
         put?: never;
         post?: never;
@@ -1064,6 +1031,26 @@ export interface paths {
         get?: never;
         /** Mark */
         put: operations["mark_prep_progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prep/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Notes
+         * @description Your own answer or story for a question; empty clears it.
+         */
+        put: operations["notes_prep_notes_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1742,15 +1729,6 @@ export interface components {
             /** Google */
             google: boolean;
         };
-        /** CategoryOut */
-        CategoryOut: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Questions */
-            questions: components["schemas"]["QuestionOut"][];
-        };
         /** CategoryTotal */
         CategoryTotal: {
             /**
@@ -1983,6 +1961,13 @@ export interface components {
             spent_on?: string | null;
             /** Notes */
             notes?: string | null;
+        };
+        /** FollowUpOut */
+        FollowUpOut: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
         };
         /** GoogleStatus */
         GoogleStatus: {
@@ -2235,6 +2220,13 @@ export interface components {
             /** Index */
             index: number;
         };
+        /** NotesIn */
+        NotesIn: {
+            /** Question Id */
+            question_id: string;
+            /** Notes */
+            notes?: string | null;
+        };
         /** PaidOut */
         PaidOut: {
             expense: components["schemas"]["ExpenseOut"];
@@ -2469,10 +2461,20 @@ export interface components {
             id: string;
             /** Question */
             question: string;
+            /** Level */
+            level: ("junior" | "mid" | "senior") | null;
+            /** Short */
+            short: string;
             /** Answer */
             answer: string;
+            /** Follow Ups */
+            follow_ups: components["schemas"]["FollowUpOut"][];
+            /** Red Flags */
+            red_flags: string[];
             /** Status */
             status: ("known" | "review") | null;
+            /** Notes */
+            notes: string | null;
         };
         /** RateIn */
         RateIn: {
@@ -2877,47 +2879,16 @@ export interface components {
             /** Id */
             id: number;
         };
-        /** ScriptIn */
-        ScriptIn: {
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "recruiter" | "application" | "screening" | "hiring_manager" | "technical" | "behavioral" | "final" | "offer";
-            /** Title */
-            title: string;
-            /** Body */
-            body: string;
-        };
-        /** ScriptOut */
-        ScriptOut: {
+        /** SectionOut */
+        SectionOut: {
             /** Id */
-            id: number;
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "recruiter" | "application" | "screening" | "hiring_manager" | "technical" | "behavioral" | "final" | "offer";
+            id: string;
             /** Title */
             title: string;
-            /** Body */
-            body: string;
-            /** Position */
-            position: number;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** ScriptPatch */
-        ScriptPatch: {
-            /** Category */
-            category?: ("recruiter" | "application" | "screening" | "hiring_manager" | "technical" | "behavioral" | "final" | "offer") | null;
-            /** Title */
-            title?: string | null;
-            /** Body */
-            body?: string | null;
+            /** Description */
+            description: string;
+            /** Topics */
+            topics: components["schemas"]["TopicOut"][];
         };
         /** SelectionIn */
         SelectionIn: {
@@ -3205,6 +3176,17 @@ export interface components {
             created_at: string;
             /** Last Used At */
             last_used_at: string | null;
+        };
+        /** TopicOut */
+        TopicOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Questions */
+            questions: components["schemas"]["QuestionOut"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -5145,123 +5127,6 @@ export interface operations {
             };
         };
     };
-    list_scripts_scripts_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScriptOut"][];
-                };
-            };
-        };
-    };
-    create_script_scripts_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScriptIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScriptOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_script_scripts__script_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                script_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_script_scripts__script_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                script_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScriptPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScriptOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_applications_applications_get: {
         parameters: {
             query?: never;
@@ -5824,7 +5689,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CategoryOut"][];
+                    "application/json": components["schemas"]["SectionOut"][];
                 };
             };
         };
@@ -5839,6 +5704,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notes_prep_notes_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesIn"];
             };
         };
         responses: {
