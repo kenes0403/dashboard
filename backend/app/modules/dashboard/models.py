@@ -149,8 +149,21 @@ class Task(TimestampMixin, Base):
     column: Mapped[BoardColumn] = relationship(back_populates="tasks")
 
 
+class SprintPrefs(Base):
+    """Sprint settings: the weekday you plan the next sprint on (0 = Monday .. 6 = Sunday).
+    The start weekday follows the current sprint's start date (sprints run back to back)."""
+
+    __tablename__ = "sprint_prefs"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    planning_weekday: Mapped[int] = mapped_column(SmallInteger, default=6, server_default="6")
+
+
 class Sprint(TimestampMixin, Base):
-    """A two-week sprint across all projects. Created on demand, back to back."""
+    """A two-week sprint across all projects. Created on demand, back to back; the next
+    one can be created early, on planning day."""
 
     __tablename__ = "sprints"
     __table_args__ = (UniqueConstraint("user_id", "number"),)

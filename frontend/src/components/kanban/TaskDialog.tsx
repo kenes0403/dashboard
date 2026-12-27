@@ -124,7 +124,10 @@ export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void 
                 disabled={plan.isPending}
                 onCheckedChange={(v) => {
                   setInSprint(v);
-                  plan.mutate({ id: task.id, inSprint: v }, { onError: () => setInSprint(!v) });
+                  plan.mutate(
+                    { id: task.id, target: v ? "current" : "backlog" },
+                    { onError: () => setInSprint(!v) },
+                  );
                 }}
               />
             </label>
