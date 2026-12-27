@@ -190,6 +190,7 @@ class TaskOut(ORM):
     position: float
     completed_at: datetime | None
     created_at: datetime
+    sprint_id: int | None
 
 
 class ColumnIn(BaseModel):

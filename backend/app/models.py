@@ -12,6 +12,7 @@ from app.modules.dashboard.models import (
     Metric,
     MetricEntry,
     QuickTodo,
+    Sprint,
     Task,
 )
 from app.modules.education.models import LearningLog, LearningResource
@@ -34,6 +35,7 @@ __all__ = [
     "CandidateProfile",
     "Expense",
     "FxRate",
+    "Sprint",
     "Subscription",
     "InterviewProcess",
     "InterviewRound",

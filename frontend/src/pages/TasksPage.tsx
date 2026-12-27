@@ -8,6 +8,8 @@ import {
   Search,
   Trash2,
   X,
+  Zap,
+  LayoutGrid,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -15,6 +17,7 @@ import type { Project, Task } from "@/api/client";
 import { useBoard, useBoards, useDeleteBoard } from "@/api/dashboard";
 import { EmptyState, PageHeader } from "@/components/common";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
+import { SprintView } from "@/components/kanban/Sprint";
 import { PRIORITIES } from "@/components/kanban/priorities";
 import { ProjectDialog } from "@/components/kanban/ProjectDialog";
 import { Button } from "@/components/ui/button";
@@ -111,9 +114,19 @@ function ProjectTile({ p, onEdit }: { p: Project; onEdit: () => void }) {
   );
 }
 
+const VIEW_KEY = "lifeos.projects.view";
+type View = "sprint" | "projects";
+
 export function ProjectsPage() {
   const boards = useBoards();
   const navigate = useNavigate();
+  const [view, setView] = useState<View>(() =>
+    localStorage.getItem(VIEW_KEY) === "projects" ? "projects" : "sprint",
+  );
+  const pick = (v: View) => {
+    localStorage.setItem(VIEW_KEY, v);
+    setView(v);
+  };
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const list = boards.data ?? [];
@@ -134,7 +147,33 @@ export function ProjectsPage() {
           </Button>
         }
       />
-      {boards.isPending ? (
+      <div role="tablist" aria-label="View" className="flex w-fit gap-1 rounded-xl bg-muted p-1">
+        {(
+          [
+            ["sprint", "Sprint", Zap],
+            ["projects", "Projects", LayoutGrid],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => pick(id)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+              view === id
+                ? "bg-card text-foreground shadow-soft"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-4" /> {label}
+          </button>
+        ))}
+      </div>
+      {view === "sprint" ? (
+        <SprintView />
+      ) : boards.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-32 rounded-2xl" />

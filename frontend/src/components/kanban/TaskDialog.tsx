@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 
+import { Zap } from "lucide-react";
+
 import type { Task } from "@/api/client";
 import { useDeleteTask, useUpdateTask } from "@/api/dashboard";
+import { usePlanTask } from "@/api/sprints";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
 import { PRIORITIES } from "./priorities";
@@ -27,6 +31,8 @@ import { PRIORITIES } from "./priorities";
 export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const update = useUpdateTask();
   const del = useDeleteTask();
+  const plan = usePlanTask();
+  const [inSprint, setInSprint] = useState(task.sprint_id !== null);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [priority, setPriority] = useState(task.priority);
@@ -103,6 +109,26 @@ export function TaskDialog({ task, onClose }: { task: Task; onClose: () => void 
               <Input id="t-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
             </div>
           </div>
+
+          {!task.completed_at && (
+            <label className="flex items-center gap-3 rounded-xl border bg-muted/30 px-3 py-2.5">
+              <Zap className="size-4 text-primary" />
+              <span className="flex-1 text-sm">
+                <span className="block font-medium">In the current sprint</span>
+                <span className="text-xs text-muted-foreground">
+                  Off: the task waits in the backlog
+                </span>
+              </span>
+              <Switch
+                checked={inSprint}
+                disabled={plan.isPending}
+                onCheckedChange={(v) => {
+                  setInSprint(v);
+                  plan.mutate({ id: task.id, inSprint: v }, { onError: () => setInSprint(!v) });
+                }}
+              />
+            </label>
+          )}
 
           <DialogFooter className="gap-2 sm:justify-between">
             <Button

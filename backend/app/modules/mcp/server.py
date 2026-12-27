@@ -27,6 +27,7 @@ from app.db import SessionLocal
 from app.modules.applications import router as apps
 from app.modules.calendar import availability as avail
 from app.modules.dashboard import router as dash
+from app.modules.dashboard import sprints as spr
 from app.modules.dashboard.schemas import (
     BoardIn,
     TaskIn,
@@ -49,16 +50,17 @@ USER_KEY = "lifeos.user_id"
 mcp = MCPServer(
     name="LifeOS",
     instructions=(
-        "LifeOS is the user's personal dashboard. Projects are Trello-style boards with "
-        "columns (Backlog, To do, In progress, Done) and tasks. Quick to-dos are a separate "
-        "flat checklist for small errands. Applications is the job-application tracker; "
-        "moving an application to interview/offer creates an interview card with an AI "
-        "company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
+        "LifeOS is the user's personal dashboard. Projects are Trello-style boards with columns"
+        " (Backlog, To do, In progress, Done) and tasks; work is planned in two-week sprints "
+        "across all projects (tasks not in the sprint are the backlog). Quick to-dos are a "
+        "separate flat checklist for small errands. Applications is the job-application "
+        "tracker; moving an application to interview/offer creates an interview card with an AI"
+        " company brief. Call list_projects / get_board first to learn ids. Dates are ISO "
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
-        "books and other study resources (To learn = backlog, In progress, Done) with progress; "
-        "status shelf is the Library, a hidden list of saved courses. Finance tracks expenses, "
-        "income and recurring payments (subscriptions, rent) in two separate wallets, USD and "
+        "books and other study resources (To learn = backlog, In progress, Done) with progress;"
+        " status shelf is the Library, a hidden list of saved courses. Finance tracks expenses,"
+        " income and recurring payments (subscriptions, rent) in two separate wallets, USD and "
         "KZT (tenge), never converted into each other."
     ),
 )
@@ -215,6 +217,34 @@ async def complete_task(ctx: Context, task_id: int) -> dict[str, Any]:
     """Mark a task done (moves it to its project's Done column)."""
     async with _session(ctx) as (db, user):
         return _task(await dash.complete_task(task_id=task_id, user=user, db=db))
+
+
+@mcp.tool()
+async def current_sprint(ctx: Context, day: date | None = None) -> dict[str, Any]:
+    """This two-week sprint: number, dates, goal, days left, its tasks from every project
+    (lane todo / doing / done) and progress. Unfinished tasks roll over automatically."""
+    async with _session(ctx) as (db, user):
+        out = await spr.get_current(today=day, user=user, db=db)
+        return out.model_dump(mode="json", exclude={"burndown"})
+
+
+@mcp.tool()
+async def plan_task(ctx: Context, task_id: int, in_sprint: bool = True) -> dict[str, Any]:
+    """Add a task to the current sprint (in_sprint=True) or move it back to the backlog."""
+    async with _session(ctx) as (db, user):
+        body = spr.PlanIn(in_sprint=in_sprint)
+        return _task(await spr.plan_task(task_id=task_id, body=body, today=None, user=user, db=db))
+
+
+@mcp.tool()
+async def set_sprint_goal(ctx: Context, goal: str) -> dict[str, Any]:
+    """Set the goal of the current sprint."""
+    async with _session(ctx) as (db, user):
+        cur = await spr.current_sprint(db, user, date.today())
+        out = await spr.update_sprint(
+            sprint_id=cur.id, body=spr.SprintPatch(goal=goal), user=user, db=db
+        )
+        return out.model_dump(mode="json")
 
 
 @mcp.tool()
