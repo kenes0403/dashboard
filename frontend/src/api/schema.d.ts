@@ -538,7 +538,8 @@ export interface paths {
         };
         /**
          * Get Current
-         * @description This sprint with its tasks (lane = todo / doing / done) and burndown so far.
+         * @description This sprint with its tasks (lane = todo / doing / done) and burndown so far, plus the
+         *     next sprint once it exists. On planning day the next sprint is created, ready to plan.
          */
         get: operations["get_current_dashboard_sprints_current_get"];
         put?: never;
@@ -558,10 +559,31 @@ export interface paths {
         };
         /**
          * Backlog
-         * @description Open tasks from every project that aren't in the current sprint, to plan from.
+         * @description Open tasks from every project that aren't in this sprint or the next one.
          */
         get: operations["backlog_dashboard_sprints_backlog_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Prefs */
+        get: operations["get_prefs_dashboard_sprints_prefs_get"];
+        /**
+         * Set Prefs
+         * @description Which weekday is planning day (0 = Monday .. 6 = Sunday).
+         */
+        put: operations["set_prefs_dashboard_sprints_prefs_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -605,7 +627,8 @@ export interface paths {
         head?: never;
         /**
          * Update Sprint
-         * @description Set the sprint goal.
+         * @description Set the goal, or move the start of the current sprint. Moving the start shifts the
+         *     sprint's end and the next sprint with it, and sets the weekday later sprints start on.
          */
         patch: operations["update_sprint_dashboard_sprints__sprint_id__patch"];
         trace?: never;
@@ -620,10 +643,30 @@ export interface paths {
         get?: never;
         /**
          * Plan Task
-         * @description Add a task to the current sprint, or take it back to the backlog.
+         * @description Put a task into this sprint, the next one, or back to the backlog.
          */
         put: operations["plan_task_dashboard_sprints_tasks__task_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Sprint Task
+         * @description Create a task in a project's "To do" column (else its first open column) and plan it.
+         */
+        post: operations["create_sprint_task_dashboard_sprints_tasks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1912,6 +1955,48 @@ export interface components {
             /** Position */
             position?: number | null;
         };
+        /** CurrentOut */
+        CurrentOut: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Goal */
+            goal: string | null;
+            /** Current */
+            current: boolean;
+            /** Upcoming */
+            upcoming: boolean;
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Carried */
+            carried: number;
+            /** Day */
+            day: number;
+            /** Days Left */
+            days_left: number;
+            /** Tasks */
+            tasks: components["schemas"]["SprintTask"][];
+            /** Burndown */
+            burndown: components["schemas"]["BurnPoint"][];
+            /** Planning Weekday */
+            planning_weekday: number;
+            /** Planning Day */
+            planning_day: boolean;
+            next: components["schemas"]["SprintSummary"] | null;
+        };
         /** DayFree */
         DayFree: {
             /**
@@ -2351,6 +2436,19 @@ export interface components {
             /** Index */
             index: number;
         };
+        /** NewSprintTask */
+        NewSprintTask: {
+            /** Board Id */
+            board_id: number;
+            /** Title */
+            title: string;
+            /**
+             * Target
+             * @default current
+             * @enum {string}
+             */
+            target?: "current" | "next";
+        };
         /** NotesIn */
         NotesIn: {
             /** Question Id */
@@ -2365,8 +2463,12 @@ export interface components {
         };
         /** PlanIn */
         PlanIn: {
-            /** In Sprint */
-            in_sprint: boolean;
+            /**
+             * Target
+             * @default current
+             * @enum {string}
+             */
+            target?: "current" | "next" | "backlog";
         };
         /** Prefs */
         Prefs: {
@@ -3071,6 +3173,8 @@ export interface components {
             goal: string | null;
             /** Current */
             current: boolean;
+            /** Upcoming */
+            upcoming: boolean;
             /** Total */
             total: number;
             /** Done */
@@ -3090,6 +3194,13 @@ export interface components {
         SprintPatch: {
             /** Goal */
             goal?: string | null;
+            /** Starts On */
+            starts_on?: string | null;
+        };
+        /** SprintSettings */
+        SprintSettings: {
+            /** Planning Weekday */
+            planning_weekday: number;
         };
         /** SprintSummary */
         SprintSummary: {
@@ -3111,6 +3222,8 @@ export interface components {
             goal: string | null;
             /** Current */
             current: boolean;
+            /** Upcoming */
+            upcoming: boolean;
             /** Total */
             total: number;
             /** Done */
@@ -4736,7 +4849,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SprintDetail"];
+                    "application/json": components["schemas"]["CurrentOut"];
                 };
             };
             /** @description Validation Error */
@@ -4768,6 +4881,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SprintTask"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_prefs_dashboard_sprints_prefs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintSettings"];
+                };
+            };
+        };
+    };
+    set_prefs_dashboard_sprints_prefs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SprintSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintSettings"];
                 };
             };
             /** @description Validation Error */
@@ -4847,7 +5013,9 @@ export interface operations {
     };
     update_sprint_dashboard_sprints__sprint_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                today?: string | null;
+            };
             header?: never;
             path: {
                 sprint_id: number;
@@ -4899,6 +5067,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sprint_task_dashboard_sprints_tasks_post: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSprintTask"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

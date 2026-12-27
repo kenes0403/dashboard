@@ -60,7 +60,7 @@ async def test_sprint_flow(client):
 
         for tid in (a, c):
             r = await client.put(
-                f"/dashboard/sprints/tasks/{tid}", json={"in_sprint": True}, params={"today": DAY}
+                f"/dashboard/sprints/tasks/{tid}", json={"target": "current"}, params={"today": DAY}
             )
             assert r.json()["sprint_id"] == cur["id"]
         back = (await client.get("/dashboard/sprints/backlog", params={"today": DAY})).json()
@@ -103,8 +103,81 @@ async def test_sprint_flow(client):
         assert date.fromisoformat(s["starts_on"]) <= far <= date.fromisoformat(s["ends_on"])
 
         # back to the backlog
-        r = await client.put(f"/dashboard/sprints/tasks/{c}", json={"in_sprint": False})
+        r = await client.put(f"/dashboard/sprints/tasks/{c}", json={"target": "backlog"})
         assert r.json()["sprint_id"] is None
         assert (await client.get("/dashboard/sprints/999999")).status_code == 404
     finally:
         await client.delete(f"/dashboard/boards/{b['id']}")
+
+
+async def test_planning_day_next_sprint_and_quick_add(client):
+    from sqlalchemy import delete
+
+    from app.db import SessionLocal
+    from app.modules.dashboard.models import SprintPrefs
+
+    b, cols = await _board(client)
+    try:
+        # default planning day is Sunday
+        assert (await client.get("/dashboard/sprints/prefs")).json()["planning_weekday"] == 6
+        cur = (await client.get("/dashboard/sprints/current", params={"today": DAY})).json()
+        assert cur["planning_day"] is False and cur["next"] is None
+        sunday = date(2036, 12, 28)
+        cur = (await client.get("/dashboard/sprints/current", params={"today": sunday})).json()
+        assert cur["planning_day"] is True and cur["next"]["starts_on"] == "2037-01-05"
+        assert cur["next"]["upcoming"] is True
+
+        # quick add into the current sprint lands in "To do"; into next sprint as well
+        r = await client.post(
+            "/dashboard/sprints/tasks",
+            json={"board_id": b["id"], "title": " Quick "},
+            params={"today": DAY},
+        )
+        assert r.status_code == 201 and r.json()["title"] == "Quick"
+        assert r.json()["column_id"] == cols["To do"] and r.json()["sprint_id"] == cur["id"]
+        r = await client.post(
+            "/dashboard/sprints/tasks",
+            json={"board_id": b["id"], "title": "Later", "target": "next"},
+            params={"today": DAY},
+        )
+        assert r.json()["sprint_id"] == cur["next"]["id"]
+        # planned-for-next tasks aren't in the backlog
+        back = (await client.get("/dashboard/sprints/backlog", params={"today": DAY})).json()
+        assert "Later" not in {t["title"] for t in back}
+        nxt = (await client.get(f"/dashboard/sprints/{cur['next']['id']}")).json()
+        assert [t["title"] for t in nxt["tasks"]] == ["Later"] and nxt["day"] == 0
+
+        # change planning day
+        r = await client.put("/dashboard/sprints/prefs", json={"planning_weekday": 4})
+        assert r.json()["planning_weekday"] == 4
+        assert (
+            await client.put("/dashboard/sprints/prefs", json={"planning_weekday": 7})
+        ).status_code == 422
+
+        # move the start of the current sprint: end and next sprint follow
+        r = await client.patch(
+            f"/dashboard/sprints/{cur['id']}",
+            json={"starts_on": "2036-12-24"},
+            params={"today": DAY},
+        )
+        assert r.status_code == 200
+        assert r.json()["starts_on"] == "2036-12-24" and r.json()["ends_on"] == "2037-01-06"
+        nxt = (await client.get(f"/dashboard/sprints/{cur['next']['id']}")).json()
+        assert nxt["starts_on"] == "2037-01-07"
+        # must still include today
+        r = await client.patch(
+            f"/dashboard/sprints/{cur['id']}",
+            json={"starts_on": "2036-12-25"},
+            params={"today": DAY},
+        )
+        assert r.status_code == 400
+        # rollover keeps the new weekday (Wednesday)
+        later = (
+            await client.get("/dashboard/sprints/current", params={"today": date(2037, 1, 8)})
+        ).json()
+        assert later["starts_on"] == "2037-01-07" and later["number"] == 2
+    finally:
+        await client.delete(f"/dashboard/boards/{b['id']}")
+        async with SessionLocal() as db:
+            await db.execute(delete(SprintPrefs))
+            await db.commit()

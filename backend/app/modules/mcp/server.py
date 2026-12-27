@@ -222,17 +222,20 @@ async def complete_task(ctx: Context, task_id: int) -> dict[str, Any]:
 @mcp.tool()
 async def current_sprint(ctx: Context, day: date | None = None) -> dict[str, Any]:
     """This two-week sprint: number, dates, goal, days left, its tasks from every project
-    (lane todo / doing / done) and progress. Unfinished tasks roll over automatically."""
+    (lane todo / doing / done), progress, planning day and the next sprint if it exists.
+    Unfinished tasks roll over automatically."""
     async with _session(ctx) as (db, user):
         out = await spr.get_current(today=day, user=user, db=db)
         return out.model_dump(mode="json", exclude={"burndown"})
 
 
 @mcp.tool()
-async def plan_task(ctx: Context, task_id: int, in_sprint: bool = True) -> dict[str, Any]:
-    """Add a task to the current sprint (in_sprint=True) or move it back to the backlog."""
+async def plan_task(
+    ctx: Context, task_id: int, target: Literal["current", "next", "backlog"] = "current"
+) -> dict[str, Any]:
+    """Put a task into the current sprint, the next one (planned ahead), or the backlog."""
     async with _session(ctx) as (db, user):
-        body = spr.PlanIn(in_sprint=in_sprint)
+        body = spr.PlanIn(target=target)
         return _task(await spr.plan_task(task_id=task_id, body=body, today=None, user=user, db=db))
 
 
@@ -242,7 +245,7 @@ async def set_sprint_goal(ctx: Context, goal: str) -> dict[str, Any]:
     async with _session(ctx) as (db, user):
         cur = await spr.current_sprint(db, user, date.today())
         out = await spr.update_sprint(
-            sprint_id=cur.id, body=spr.SprintPatch(goal=goal), user=user, db=db
+            sprint_id=cur.id, body=spr.SprintPatch(goal=goal), today=None, user=user, db=db
         )
         return out.model_dump(mode="json")
 
