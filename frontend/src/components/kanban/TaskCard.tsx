@@ -1,6 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlignLeft, CalendarDays, Check, Flag } from "lucide-react";
+import { AlignLeft, CalendarDays, Check, Flag, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import type { Task } from "@/api/client";
@@ -16,15 +16,19 @@ export function TaskCardBody({
   task,
   done,
   onComplete,
+  showSprint = true,
 }: {
   task: Task;
   done?: boolean;
   onComplete?: () => void;
+  /** Mark open tasks planned into the sprint (off inside the sprint view itself). */
+  showSprint?: boolean;
 }) {
   const today = todayISO();
   const overdue = !done && task.due_date !== null && task.due_date < today;
   const dueToday = !done && task.due_date === today;
   const pc = task.priority ? seriesVar(PRIORITY_COLOR[task.priority]) : undefined;
+  const inSprint = showSprint && !done && task.sprint_id !== null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
@@ -58,8 +62,16 @@ export function TaskCardBody({
           {task.title}
         </span>
       </div>
-      {(task.due_date || task.priority > 0 || task.description) && (
+      {(task.due_date || task.priority > 0 || task.description || inSprint) && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {inSprint && (
+            <span
+              className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
+              title="Planned in the current sprint"
+            >
+              <Zap className="size-3" /> Sprint
+            </span>
+          )}
           {task.priority > 0 && (
             <span
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium"

@@ -25,8 +25,13 @@ export const qk = {
   today: (today: string) => ["dashboard", "today", today] as const,
 };
 
+/** Anything that touches a board can change the sprint too (its tasks live on boards). */
 const invalidate = (qc: QueryClient, ...prefixes: string[]) =>
-  Promise.all(prefixes.map((p) => qc.invalidateQueries({ queryKey: ["dashboard", p] })));
+  Promise.all(
+    [...prefixes, ...(prefixes.includes("board") ? ["sprint"] : [])].map((p) =>
+      qc.invalidateQueries({ queryKey: ["dashboard", p] }),
+    ),
+  );
 
 // ------------------------------ metrics ------------------------------
 
@@ -270,7 +275,7 @@ export function useCreateTask(boardId: number) {
     onSettled: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: qk.board(boardId) }),
-        invalidate(qc, "today", "boards"),
+        invalidate(qc, "today", "boards", "sprint"),
       ]),
   });
 }
@@ -350,7 +355,7 @@ export function useMoveTask() {
     onSettled: (_d, _e, a) =>
       Promise.all([
         qc.invalidateQueries({ queryKey: qk.board(a.boardId) }),
-        invalidate(qc, "today", "boards"),
+        invalidate(qc, "today", "boards", "sprint"),
       ]),
   });
 }
@@ -386,7 +391,10 @@ export function useUpdateColumn(boardId: number) {
         }),
       ),
     onSuccess: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: qk.board(boardId) }), invalidate(qc, "today")]),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.board(boardId) }),
+        invalidate(qc, "today", "sprint"),
+      ]),
   });
 }
 

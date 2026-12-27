@@ -529,6 +529,127 @@ export interface paths {
         patch: operations["update_todo_dashboard_todos__todo_id__patch"];
         trace?: never;
     };
+    "/dashboard/sprints/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Current
+         * @description This sprint with its tasks (lane = todo / doing / done) and burndown so far.
+         */
+        get: operations["get_current_dashboard_sprints_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backlog
+         * @description Open tasks from every project that aren't in the current sprint, to plan from.
+         */
+        get: operations["backlog_dashboard_sprints_backlog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sprints
+         * @description Every sprint, newest first, with done / carried-over counts.
+         */
+        get: operations["list_sprints_dashboard_sprints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints/{sprint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sprint */
+        get: operations["get_sprint_dashboard_sprints__sprint_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Sprint
+         * @description Set the sprint goal.
+         */
+        patch: operations["update_sprint_dashboard_sprints__sprint_id__patch"];
+        trace?: never;
+    };
+    "/dashboard/sprints/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Plan Task
+         * @description Add a task to the current sprint, or take it back to the backlog.
+         */
+        put: operations["plan_task_dashboard_sprints_tasks__task_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/sprints/tasks/{task_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Task
+         * @description Move a task to its board's "in progress" column (by name; else the last open column).
+         */
+        post: operations["start_task_dashboard_sprints_tasks__task_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/education/resources": {
         parameters: {
             query?: never;
@@ -1628,6 +1749,16 @@ export interface components {
              */
             status?: "shelf" | "backlog" | "in_progress" | "done";
         };
+        /** BurnPoint */
+        BurnPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Remaining */
+            remaining: number;
+        };
         /** CalEventIn */
         CalEventIn: {
             /**
@@ -2231,6 +2362,11 @@ export interface components {
         PaidOut: {
             expense: components["schemas"]["ExpenseOut"];
             subscription: components["schemas"]["RecurringOut"];
+        };
+        /** PlanIn */
+        PlanIn: {
+            /** In Sprint */
+            in_sprint: boolean;
         };
         /** Prefs */
         Prefs: {
@@ -2915,6 +3051,114 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SprintDetail */
+        SprintDetail: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Goal */
+            goal: string | null;
+            /** Current */
+            current: boolean;
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Carried */
+            carried: number;
+            /** Day */
+            day: number;
+            /** Days Left */
+            days_left: number;
+            /** Tasks */
+            tasks: components["schemas"]["SprintTask"][];
+            /** Burndown */
+            burndown: components["schemas"]["BurnPoint"][];
+        };
+        /** SprintPatch */
+        SprintPatch: {
+            /** Goal */
+            goal?: string | null;
+        };
+        /** SprintSummary */
+        SprintSummary: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Goal */
+            goal: string | null;
+            /** Current */
+            current: boolean;
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Carried */
+            carried: number;
+        };
+        /** SprintTask */
+        SprintTask: {
+            /** Id */
+            id: number;
+            /** Column Id */
+            column_id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Priority */
+            priority: number;
+            /** Due Date */
+            due_date: string | null;
+            /** Position */
+            position: number;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Sprint Id */
+            sprint_id: number | null;
+            /** Board Id */
+            board_id: number;
+            /** Board Name */
+            board_name: string;
+            /** Board Color */
+            board_color: string;
+            /** Column Name */
+            column_name: string;
+            /**
+             * Lane
+             * @enum {string}
+             */
+            lane: "todo" | "doing" | "done";
+            /** Overdue */
+            overdue: boolean;
+        };
         /** SubscriptionIn */
         SubscriptionIn: {
             /** Endpoint */
@@ -3025,6 +3269,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Sprint Id */
+            sprint_id: number | null;
         };
         /** TaskPatch */
         TaskPatch: {
@@ -3097,6 +3343,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Sprint Id */
+            sprint_id: number | null;
             /** Board Id */
             board_id: number;
             /** Board Name */
@@ -4457,6 +4705,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_dashboard_sprints_current_get: {
+        parameters: {
+            query?: {
+                /** @description Client's local date */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backlog_dashboard_sprints_backlog_get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintTask"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sprints_dashboard_sprints_get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sprint_dashboard_sprints__sprint_id__get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                sprint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sprint_dashboard_sprints__sprint_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SprintPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_task_dashboard_sprints_tasks__task_id__put: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_task_dashboard_sprints_tasks__task_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */

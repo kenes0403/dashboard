@@ -141,8 +141,30 @@ class Task(TimestampMixin, Base):
     # Fractional ordering in a column: a move is one UPDATE (services.position_between)
     position: Mapped[float] = mapped_column(Float, default=0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the sprint it was planned into; done tasks stay with their sprint for history
+    sprint_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sprints.id", ondelete="SET NULL"), index=True
+    )
 
     column: Mapped[BoardColumn] = relationship(back_populates="tasks")
+
+
+class Sprint(TimestampMixin, Base):
+    """A two-week sprint across all projects. Created on demand, back to back."""
+
+    __tablename__ = "sprints"
+    __table_args__ = (UniqueConstraint("user_id", "number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)  # inclusive: starts_on + 13 days
+    goal: Mapped[str | None] = mapped_column(Text)
+    # filled when the sprint ends: what was done and what moved to the next one
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_count: Mapped[int | None] = mapped_column(Integer)
+    carried_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class QuickTodo(Base):

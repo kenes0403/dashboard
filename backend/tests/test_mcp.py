@@ -71,6 +71,7 @@ async def test_tokens_and_auth(client):
         assert init["result"]["serverInfo"]["name"] == "LifeOS"
         names = {t["name"] for t in (await m.rpc("tools/list"))["result"]["tools"]}
         assert {"list_projects", "add_task", "add_todo", "update_application"} <= names
+        assert {"current_sprint", "plan_task", "set_sprint_goal"} <= names
 
     used = (await client.get("/tokens")).json()[0]
     assert used["last_used_at"] is not None
