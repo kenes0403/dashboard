@@ -12,14 +12,15 @@ export const MEDAL_ICONS: Record<string, LucideIcon> = {
   trophy: Trophy,
 };
 
-/** Level colours: grey 1, green 2-3, yellow 4-5, amber 6-7, orange 8-9, red 10. */
+/** Level colours (bright, they sit on a dark disc): grey 1, green 2-3, yellow 4-5,
+ * amber 6-7, orange 8-9, red 10. */
 export function levelColor(level: number): string {
-  if (level >= 10) return "var(--series-red)";
-  if (level >= 8) return "var(--series-orange)";
-  if (level >= 6) return "color-mix(in oklab, var(--series-yellow) 70%, var(--series-orange))";
-  if (level >= 4) return "var(--series-yellow)";
-  if (level >= 2) return "var(--series-green)";
-  return "color-mix(in oklab, var(--muted-foreground) 70%, var(--background))";
+  if (level >= 10) return "#f0463c";
+  if (level >= 8) return "#f57a2a";
+  if (level >= 6) return "#f7a531";
+  if (level >= 4) return "#f2c94c";
+  if (level >= 2) return "#3fd17a";
+  return "#d6d9e0";
 }
 
 export const TIERS = [

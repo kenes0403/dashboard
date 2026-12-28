@@ -89,14 +89,18 @@ export function HabitsPage() {
                   {format(fromISO(habitStart(focus, byHabit.get(focus.id))), "MMMM yyyy")}
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Total check-ins: {focus.total_checks}, best streak {focus.best_streak}. Click a
-                  row in the week table to pick another habit.
+                  Total check-ins: {focus.total_checks}, best streak {focus.best_streak}. Tap a row
+                  in the week table to pick another habit.
                 </p>
               </CardHeader>
               <CardContent>
                 <YearHeatmap
+                  key={focus.id}
                   habit={focus}
-                  start={habitStart(focus, byHabit.get(focus.id))}
+                  // check-ins are loaded for the last year: don't show older months as missed
+                  start={[habitStart(focus, byHabit.get(focus.id)), `${yearStart.slice(0, 7)}-01`]
+                    .sort()
+                    .at(-1)!}
                   checks={byHabit.get(focus.id) ?? new Set()}
                   today={today}
                 />
