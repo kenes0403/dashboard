@@ -2,20 +2,14 @@ import { cn } from "@/lib/utils";
 
 import { levelColor } from "./gamify";
 
-const SEGMENTS = 10;
-const GAP = 6; // degrees between segments
-const ARC = 270; // the ring is open at the bottom
+const R = 46;
+const C = 2 * Math.PI * R;
+const OPEN = 0.18; // the ring leaves a gap at the bottom
 
-function arc(r: number, from: number, to: number) {
-  // angles in degrees, 0 = top, clockwise
-  const p = (a: number) => {
-    const rad = ((a - 90) * Math.PI) / 180;
-    return `${60 + r * Math.cos(rad)} ${60 + r * Math.sin(rad)}`;
-  };
-  return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
-}
-
-/** Skill level 1-10: a ring of ten segments, as many lit as the level, number in the middle. */
+/**
+ * Skill level 1-10: a dark disc with a bold number, and a solid arc around it that fills
+ * with the level (one tenth per level), in the level's colour.
+ */
 export function LevelBadge({
   level,
   className,
@@ -26,8 +20,10 @@ export function LevelBadge({
   glow?: boolean;
 }) {
   const color = levelColor(level);
-  const step = ARC / SEGMENTS;
-  const start = -ARC / 2;
+  const track = C * (1 - OPEN);
+  const fill = track * Math.min(1, Math.max(0, level / 10));
+  // start at the bottom-left end of the gap, run clockwise
+  const rotate = 90 + (OPEN * 360) / 2;
   return (
     <span
       className={cn("relative inline-flex aspect-square shrink-0", className)}
@@ -35,27 +31,41 @@ export function LevelBadge({
       aria-label={`Level ${level}`}
     >
       <svg viewBox="0 0 120 120" className="size-full overflow-visible">
-        {glow && <circle cx="60" cy="60" r="40" fill={color} opacity="0.22" className="blur-xl" />}
-        <circle cx="60" cy="60" r="41" fill="var(--card)" stroke={color} strokeOpacity="0.35" />
-        {Array.from({ length: SEGMENTS }, (_, i) => (
-          <path
-            key={i}
-            d={arc(51, start + i * step + GAP / 2, start + (i + 1) * step - GAP / 2)}
+        {glow && <circle cx="60" cy="60" r="44" fill={color} opacity="0.25" className="blur-xl" />}
+        <circle cx="60" cy="60" r="56" fill="#16171c" />
+        <g transform={`rotate(${rotate} 60 60)`}>
+          <circle
+            cx="60"
+            cy="60"
+            r={R}
             fill="none"
-            stroke={i < level ? color : "var(--viz-empty)"}
-            strokeWidth="9"
-            strokeLinecap="butt"
+            stroke="#2b2d35"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={`${track} ${C}`}
           />
-        ))}
+          <circle
+            cx="60"
+            cy="60"
+            r={R}
+            fill="none"
+            stroke={color}
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={`${fill} ${C}`}
+            style={{ filter: `drop-shadow(0 0 3px ${color})` }}
+          />
+        </g>
         <text
           x="60"
-          y="62"
+          y="63"
           textAnchor="middle"
           dominantBaseline="middle"
           fill={color}
-          fontSize={level >= 10 ? 40 : 46}
-          fontWeight="800"
-          style={{ fontVariantNumeric: "tabular-nums" }}
+          fontSize={level >= 10 ? 44 : 54}
+          fontWeight="900"
+          fontStyle="italic"
+          style={{ fontVariantNumeric: "tabular-nums", letterSpacing: "-2px" }}
         >
           {level}
         </text>

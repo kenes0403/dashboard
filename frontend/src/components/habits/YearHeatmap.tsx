@@ -1,32 +1,27 @@
-import {
-  addDays,
-  differenceInCalendarDays,
-  endOfMonth,
-  format,
-  getISODay,
-  parseISO,
-  startOfISOWeek,
-} from "date-fns";
+import { addDays, addMonths, endOfMonth, format, getISODay, parseISO } from "date-fns";
 import { enUS } from "date-fns/locale";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 
 import type { Habit } from "@/api/client";
 import { seriesVar } from "@/lib/colors";
 import { fmtDay, iso, WEEKDAYS_SHORT } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 
-const CELL = 11;
-const GAP = 2;
-const STEP = CELL + GAP;
-const LEFT = 22; // weekday labels
-const TOP = 14; // month labels
+type State = "done" | "missed" | "off" | "future";
+type Day = { date: string; day: number; state: State };
+type Month = { key: string; label: string; short: string; offset: number; days: Day[] };
 
-type Cell = { date: string; x: number; y: number; state: "done" | "missed" | "off" | "future" };
+const LABEL: Record<State, string> = {
+  done: "done",
+  missed: "missed",
+  off: "day off",
+  future: "",
+};
 
 /**
- * GitHub-style grid for one habit, from `start` (1st of the habit's first month) to the end
- * of the current month. Columns are ISO weeks (Mon..Sun top to bottom).
- * Done = habit colour; scheduled but missed = neutral fill; not scheduled = outline only;
- * days before the start or in the future = faint outline.
+ * One habit's history as month calendars, full width, oldest month on top so a new month
+ * appears at the bottom. Pick one month or show them all.
+ * Done = habit colour; scheduled but missed = neutral fill; not scheduled = outline only.
  */
 export function YearHeatmap({
   habit,
@@ -39,118 +34,115 @@ export function YearHeatmap({
   today: string;
   start: string;
 }) {
-  // on narrow screens start scrolled to the most recent weeks
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [habit.id]);
-
-  const { cells, months, weeks } = useMemo(() => {
-    const end = endOfMonth(parseISO(today));
-    // start on a Monday so every column is a full week
-    const first = startOfISOWeek(parseISO(start));
-    const total = differenceInCalendarDays(end, first);
-    const cells: Cell[] = [];
-    const months: { x: number; label: string }[] = [];
-    let lastMonth = -1;
-    for (let i = 0; i <= total; i++) {
-      const d = addDays(first, i);
-      const key = iso(d);
-      const week = Math.floor(i / 7);
-      const dow = getISODay(d); // 1..7
-      if (d.getDate() === 1 && d.getMonth() !== lastMonth) {
-        lastMonth = d.getMonth();
-        months.push({ x: LEFT + week * STEP, label: format(d, "LLL", { locale: enUS }) });
+  const months = useMemo(() => {
+    const out: Month[] = [];
+    let first = parseISO(`${start.slice(0, 7)}-01`);
+    const last = parseISO(`${today.slice(0, 7)}-01`);
+    while (first <= last) {
+      const end = endOfMonth(first);
+      const days: Day[] = [];
+      for (let d = first; d <= end; d = addDays(d, 1)) {
+        const key = iso(d);
+        days.push({
+          date: key,
+          day: d.getDate(),
+          state: checks.has(key)
+            ? "done"
+            : key > today || key < start
+              ? "future"
+              : habit.days_of_week.includes(getISODay(d))
+                ? "missed"
+                : "off",
+        });
       }
-      const scheduled = habit.days_of_week.includes(dow);
-      cells.push({
-        date: key,
-        x: LEFT + week * STEP,
-        y: TOP + (dow - 1) * STEP,
-        state: checks.has(key)
-          ? "done"
-          : key > today || key < start
-            ? "future"
-            : !scheduled
-              ? "off"
-              : "missed",
+      out.push({
+        key: iso(first).slice(0, 7),
+        label: format(first, "LLLL yyyy", { locale: enUS }),
+        short: format(first, first.getFullYear() === last.getFullYear() ? "LLL" : "LLL yy", {
+          locale: enUS,
+        }),
+        offset: getISODay(first) - 1,
+        days,
       });
+      first = addMonths(first, 1);
     }
-    return { cells, months, weeks: Math.floor(total / 7) + 1 };
+    return out;
   }, [habit.days_of_week, checks, today, start]);
 
-  const width = LEFT + weeks * STEP;
-  const height = TOP + 7 * STEP;
+  const [picked, setPicked] = useState<string>("all");
+  const shown = picked === "all" ? months : months.filter((m) => m.key === picked);
   const color = seriesVar(habit.color);
-  const stateLabel = {
-    done: "done",
-    missed: "missed",
-    off: "not scheduled",
-    future: "",
-  };
 
   return (
-    <div>
-      <div ref={scroller} className="overflow-x-auto">
-        <svg
-          width={width}
-          height={height}
-          role="img"
-          aria-label={`Activity: ${habit.name}`}
-          className="block"
-        >
-          {months.map((m, i) =>
-            // skip a label that would collide with the previous one
-            i > 0 && m.x - months[i - 1].x < 3 * STEP ? null : (
-              <text key={m.x} x={m.x} y={9} className="fill-muted-foreground text-[10px]">
-                {m.label}
-              </text>
-            ),
-          )}
-          {[0, 2, 4].map((r) => (
-            <text
-              key={r}
-              x={0}
-              y={TOP + r * STEP + CELL - 2}
-              className="fill-muted-foreground text-[9px]"
+    <div className="grid gap-4">
+      {months.length > 1 && (
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Month">
+          {[{ key: "all", short: "All" }, ...months].map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              role="tab"
+              aria-selected={picked === m.key}
+              onClick={() => setPicked(m.key)}
+              className={cn(
+                "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                picked === m.key
+                  ? "bg-foreground text-background"
+                  : "bg-muted text-muted-foreground hover:text-foreground",
+              )}
             >
-              {WEEKDAYS_SHORT[r]}
-            </text>
+              {m.short}
+            </button>
           ))}
-          {cells.map((c) =>
-            c.state === "future" ? (
-              <rect
-                key={c.date}
-                x={c.x + 0.5}
-                y={c.y + 0.5}
-                width={CELL - 1}
-                height={CELL - 1}
-                rx={2}
-                fill="none"
-                stroke="var(--viz-grid)"
-                strokeOpacity={0.4}
-              />
-            ) : (
-              <rect
-                key={c.date}
-                x={c.x}
-                y={c.y}
-                width={CELL}
-                height={CELL}
-                rx={2}
-                fill={
-                  c.state === "done" ? color : c.state === "missed" ? "var(--viz-empty)" : "none"
-                }
-                stroke={c.state === "off" ? "var(--viz-grid)" : "none"}
-              >
-                <title>{`${fmtDay(c.date)}: ${stateLabel[c.state]}`}</title>
-              </rect>
-            ),
-          )}
-        </svg>
-      </div>
-      <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+        </div>
+      )}
+
+      {shown.map((m) => {
+        const due = m.days.filter((d) => d.state === "done" || d.state === "missed").length;
+        const done = m.days.filter((d) => d.state === "done").length;
+        return (
+          <section key={m.key} className="grid gap-2" aria-label={m.label}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h4 className="text-sm font-semibold">{m.label}</h4>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {done} done{due > 0 && ` · ${Math.round((done / due) * 100)}% of scheduled`}
+              </span>
+            </div>
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {WEEKDAYS_SHORT.map((w) => (
+                <span key={w} className="text-center text-[10px] text-muted-foreground">
+                  {w}
+                </span>
+              ))}
+              {Array.from({ length: m.offset }, (_, i) => (
+                <span key={`pad-${i}`} />
+              ))}
+              {m.days.map((d) => (
+                <span
+                  key={d.date}
+                  title={
+                    d.state === "future" ? fmtDay(d.date) : `${fmtDay(d.date)}: ${LABEL[d.state]}`
+                  }
+                  className={cn(
+                    "flex h-8 items-center justify-center rounded-md text-[11px] tabular-nums sm:h-9",
+                    d.state === "done" && "font-semibold text-white",
+                    d.state === "missed" && "bg-[var(--viz-empty)] text-muted-foreground",
+                    d.state === "off" && "border border-[var(--viz-grid)] text-muted-foreground",
+                    d.state === "future" &&
+                      "border border-[var(--viz-grid)]/40 text-muted-foreground/50",
+                    d.date === today && "ring-2 ring-foreground/60 ring-offset-1 ring-offset-card",
+                  )}
+                  style={d.state === "done" ? { background: color } : undefined}
+                >
+                  {d.day}
+                </span>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
+      <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
           <span className="size-2.5 rounded-[2px]" style={{ background: color }} /> done
         </span>
