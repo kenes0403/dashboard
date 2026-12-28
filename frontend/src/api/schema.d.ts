@@ -693,6 +693,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/education/certs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Board
+         * @description Paths with their exams in order, every certification with its steps, and counts.
+         */
+        get: operations["board_education_certs_get"];
+        put?: never;
+        /** Create Cert */
+        post: operations["create_cert_education_certs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/{cert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Cert */
+        delete: operations["delete_cert_education_certs__cert_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Cert */
+        patch: operations["update_cert_education_certs__cert_id__patch"];
+        trace?: never;
+    };
+    "/education/certs/{cert_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Step */
+        post: operations["add_step_education_certs__cert_id__steps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Step */
+        delete: operations["delete_step_education_certs_steps__step_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Step */
+        patch: operations["update_step_education_certs_steps__step_id__patch"];
+        trace?: never;
+    };
+    "/education/certs/{cert_id}/steps/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Order Steps */
+        put: operations["order_steps_education_certs__cert_id__steps_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Path */
+        post: operations["create_path_education_certs_paths_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/paths/{path_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Path
+         * @description Delete a path; its certifications stay, outside any path.
+         */
+        delete: operations["delete_path_education_certs_paths__path_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Path */
+        patch: operations["update_path_education_certs_paths__path_id__patch"];
+        trace?: never;
+    };
+    "/education/certs/paths/{path_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Path
+         * @description Set the order of a path's exams.
+         */
+        put: operations["order_path_education_certs_paths__path_id__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates_education_certs_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/education/certs/templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Template
+         * @description Create the path with its exams and their roadmaps. Exams you already have (same code)
+         *     join the path as they are.
+         */
+        post: operations["apply_template_education_certs_templates__key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/education/resources": {
         parameters: {
             query?: never;
@@ -1898,6 +2085,145 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** CertBoard */
+        CertBoard: {
+            /** Paths */
+            paths: components["schemas"]["PathOut"][];
+            /** Certs */
+            certs: components["schemas"]["CertOut"][];
+            stats: components["schemas"]["CertStats"];
+        };
+        /** CertIn */
+        CertIn: {
+            /** Name */
+            name: string;
+            /** Code */
+            code?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /**
+             * Color
+             * @default blue
+             */
+            color?: string;
+            /** Image Url */
+            image_url?: string | null;
+            /**
+             * Status
+             * @default planned
+             * @enum {string}
+             */
+            status?: "planned" | "preparing" | "passed";
+            /** Path Id */
+            path_id?: number | null;
+            /** Target Date */
+            target_date?: string | null;
+            /** Passed On */
+            passed_on?: string | null;
+            /** Expires On */
+            expires_on?: string | null;
+            /** Valid Months */
+            valid_months?: number | null;
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Credential Url */
+            credential_url?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** CertOut */
+        CertOut: {
+            /** Id */
+            id: number;
+            /** Path Id */
+            path_id: number | null;
+            /** Name */
+            name: string;
+            /** Code */
+            code: string | null;
+            /** Issuer */
+            issuer: string | null;
+            /** Color */
+            color: string;
+            /** Image Url */
+            image_url: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "preparing" | "passed";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "planned" | "preparing" | "active" | "expiring" | "expired";
+            /** Position */
+            position: number;
+            /** Target Date */
+            target_date: string | null;
+            /** Passed On */
+            passed_on: string | null;
+            /** Expires On */
+            expires_on: string | null;
+            /** Days Left */
+            days_left: number | null;
+            /** Valid Months */
+            valid_months: number | null;
+            /** Credential Id */
+            credential_id: string | null;
+            /** Credential Url */
+            credential_url: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
+            /** Steps Done */
+            steps_done: number;
+        };
+        /** CertPatch */
+        CertPatch: {
+            /** Name */
+            name?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Status */
+            status?: ("planned" | "preparing" | "passed") | null;
+            /** Path Id */
+            path_id?: number | null;
+            /** Target Date */
+            target_date?: string | null;
+            /** Passed On */
+            passed_on?: string | null;
+            /** Expires On */
+            expires_on?: string | null;
+            /** Valid Months */
+            valid_months?: number | null;
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Credential Url */
+            credential_url?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** CertStats */
+        CertStats: {
+            /** Active */
+            active: number;
+            /** Expiring */
+            expiring: number;
+            /** Expired */
+            expired: number;
+            /** Preparing */
+            preparing: number;
+            /** Planned */
+            planned: number;
+        };
         /** ColumnIn */
         ColumnIn: {
             /** Name */
@@ -2503,10 +2829,53 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** OrderIn */
+        OrderIn: {
+            /** Ids */
+            ids: number[];
+        };
         /** PaidOut */
         PaidOut: {
             expense: components["schemas"]["ExpenseOut"];
             subscription: components["schemas"]["RecurringOut"];
+        };
+        /** PathIn */
+        PathIn: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Color
+             * @default blue
+             */
+            color?: string;
+        };
+        /** PathOut */
+        PathOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Color */
+            color: string;
+            /** Cert Ids */
+            cert_ids: number[];
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+        };
+        /** PathPatch */
+        PathPatch: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Color */
+            color?: string | null;
         };
         /** PlanIn */
         PlanIn: {
@@ -3319,6 +3688,48 @@ export interface components {
             /** Overdue */
             overdue: boolean;
         };
+        /** StepIn */
+        StepIn: {
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind?: "course" | "mock" | "simulator" | "practice" | "lab" | "book" | "exam" | "other";
+            /** Url */
+            url?: string | null;
+        };
+        /** StepOut */
+        StepOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "course" | "mock" | "simulator" | "practice" | "lab" | "book" | "exam" | "other";
+            /** Url */
+            url: string | null;
+            /** Done */
+            done: boolean;
+            /** Done On */
+            done_on: string | null;
+        };
+        /** StepPatch */
+        StepPatch: {
+            /** Title */
+            title?: string | null;
+            /** Kind */
+            kind?: ("course" | "mock" | "simulator" | "practice" | "lab" | "book" | "exam" | "other") | null;
+            /** Url */
+            url?: string | null;
+            /** Done */
+            done?: boolean | null;
+        };
         /** SubscriptionIn */
         SubscriptionIn: {
             /** Endpoint */
@@ -3442,6 +3853,17 @@ export interface components {
             priority?: number | null;
             /** Due Date */
             due_date?: string | null;
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Certs */
+            certs: string[];
         };
         /** TestOut */
         TestOut: {
@@ -5185,6 +5607,453 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    board_education_certs_get: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertBoard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cert_education_certs_post: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_cert_education_certs__cert_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_cert_education_certs__cert_id__patch: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                cert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_step_education_certs__cert_id__steps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_step_education_certs_steps__step_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_step_education_certs_steps__step_id__patch: {
+        parameters: {
+            query?: {
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                step_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_steps_education_certs__cert_id__steps_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_path_education_certs_paths_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_path_education_certs_paths__path_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_path_education_certs_paths__path_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_path_education_certs_paths__path_id__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    templates_education_certs_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+        };
+    };
+    apply_template_education_certs_templates__key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathOut"];
                 };
             };
             /** @description Validation Error */

@@ -16,7 +16,13 @@ from app.modules.dashboard.models import (
     SprintPrefs,
     Task,
 )
-from app.modules.education.models import LearningLog, LearningResource
+from app.modules.education.models import (
+    Certification,
+    CertPath,
+    CertStep,
+    LearningLog,
+    LearningResource,
+)
 from app.modules.finance.models import Expense, FxRate, Subscription
 from app.modules.google.models import GoogleAccount
 from app.modules.interviews.models import CandidateProfile, InterviewProcess, InterviewRound
@@ -41,6 +47,9 @@ __all__ = [
     "Subscription",
     "InterviewProcess",
     "InterviewRound",
+    "CertPath",
+    "CertStep",
+    "Certification",
     "LearningLog",
     "LearningResource",
     "GoogleAccount",
