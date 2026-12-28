@@ -72,6 +72,7 @@ async def test_tokens_and_auth(client):
         names = {t["name"] for t in (await m.rpc("tools/list"))["result"]["tools"]}
         assert {"list_projects", "add_task", "add_todo", "update_application"} <= names
         assert {"current_sprint", "plan_task", "set_sprint_goal"} <= names
+        assert {"list_certifications", "add_certification", "start_roadmap"} <= names
 
     used = (await client.get("/tokens")).json()[0]
     assert used["last_used_at"] is not None
@@ -201,3 +202,53 @@ async def test_tool_learning(client):
         mine = await m.call("list_learning", status="in_progress")
         assert book["id"] in [x["id"] for x in mine]
         assert "url" in await m.error("add_learning_resource", title="x", url="nope")
+
+
+async def test_tools_certifications(client):
+    from sqlalchemy import delete
+
+    from app.db import SessionLocal
+    from app.modules.education.models import Certification, CertPath
+    from app.modules.mcp.server import session_manager_run
+
+    token = (await client.post("/tokens", json={"name": "c"})).json()["token"]
+    try:
+        async with session_manager_run():
+            m = Mcp(client, token)
+            held = await m.call(
+                "add_certification",
+                name="Certified Kubernetes Application Developer",
+                code="CKAD",
+                issuer="CNCF",
+                passed_on="2026-02-01",
+                valid_months=24,
+            )
+            assert held["expires_on"] == "2028-02-01" and held["state"] == "active"
+            r = await m.call("start_roadmap", template="kubestronaut")
+            assert r["name"] == "Kubestronaut"
+            board = await m.call("list_certifications", day="2026-12-28")
+            road = board["roadmaps"][0]
+            assert road["exams"] == ["KCNA", "KCSA", "CKAD", "CKA", "CKS"]
+            assert (road["passed"], road["total"]) == (1, 5)
+            cka = next(c for c in board["certifications"] if c["code"] == "CKA")
+            step = await m.call("set_cert_step_done", step_id=cka["steps"][0]["id"])
+            assert step["done"] is True
+            extra = await m.call("add_cert_step", cert_id=cka["id"], title="Notes", kind="book")
+            assert extra["kind"] == "book"
+            await m.call("delete_cert_step", step_id=extra["id"])
+            upd = await m.call("update_certification", cert_id=cka["id"], exam_date="2027-02-15")
+            assert upd["state"] == "preparing" and upd["target_date"] == "2027-02-15"
+            upd = await m.call(
+                "update_certification", cert_id=cka["id"], status="passed", passed_on="2027-02-15"
+            )
+            assert upd["expires_on"] == "2029-02-15"
+            own = await m.call("start_roadmap", name="Linux")
+            lf = await m.call("add_certification", name="LFCS", status="planned", roadmap="linux")
+            assert lf["path_id"] == own["id"]
+            assert "No roadmap" in await m.error("add_certification", name="X", roadmap="Nope")
+            await m.call("delete_certification", cert_id=lf["id"])
+    finally:
+        async with SessionLocal() as db:
+            await db.execute(delete(Certification))
+            await db.execute(delete(CertPath))
+            await db.commit()
