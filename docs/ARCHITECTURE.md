@@ -108,6 +108,12 @@
 - `fx_rates(day, usd_kzt, source)`: курс для конвертера. Порядок: сохранённый (ручной всегда главнее) → RSS Нацбанка РК → open.er-api.com → последний известный → 500. Повтор не чаще раза в 15 минут; worker обновляет каждые 3 часа (`finance.rate`).
 - `GET /finance/summary?month=&currency=`: один кошелёк за месяц — доходы, расходы, остаток, сравнение с прошлым месяцем, по категориям (расходы и доходы отдельно), 6 месяцев, регулярные платежи в этой валюте и платежи на 14 дней.
 
+### Сертификаты (Education → Certifications)
+- `cert_paths(id, name, description, color, position)`: роадмап из экзаменов по порядку (Kubestronaut, AWS, свои).
+- `certifications(id, path_id, name, code, issuer, color, image_url, status[planned|preparing|passed], position, target_date, passed_on, expires_on, valid_months, credential_id, credential_url, notes)`. Состояние считается по датам: active, expiring (≤ 90 дней), expired. Если указан срок действия и не указана дата окончания, она считается от даты сдачи.
+- `cert_steps(id, cert_id, title, kind[course|mock|simulator|practice|lab|book|exam|other], url, done, done_on, position)`: шаги подготовки; первый отмеченный шаг переводит экзамен в preparing.
+- API `/education/certs`: доска (роадмапы, все сертификаты с шагами, счётчики), CRUD сертификатов, шагов и роадмапов, порядок экзаменов и шагов, шаблоны `kubestronaut`, `aws`, `terraform` (экзамены по порядку со сроком действия и шагами; уже имеющиеся экзамены с тем же кодом просто входят в роадмап).
+
 ### Спринты
 - `sprints(id, number, starts_on, ends_on, goal, closed_at, done_count, carried_count)`: двухнедельные спринты по всем проектам, один за другим. Первый начинается с понедельника; начало текущего спринта можно сдвинуть в настройках (спринт должен включать сегодня), конец и следующий спринт сдвигаются следом, и следующие начинаются в тот же день недели.
 - `sprint_prefs(user_id, planning_weekday)`: день планирования (по умолчанию воскресенье). В этот день `current` создаёт следующий спринт и показывает баннер «Planning day»; задачи можно заранее положить в следующий спринт. Создаются по запросу (`current_sprint` в `dashboard/sprints.py`); если приложение долго не открывали, пустые периоды пропускаются, ритм сохраняется.
