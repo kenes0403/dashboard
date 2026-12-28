@@ -133,9 +133,7 @@ export function YearHeatmap({
                   "relative flex h-8 items-center justify-center overflow-hidden rounded-md text-[11px] tabular-nums sm:h-9",
                   d.due > 0 && "bg-[var(--viz-empty)]",
                   d.done > 0 && "font-semibold",
-                  d.done >= d.due && d.due > 0
-                    ? "text-white"
-                    : d.due > 0 && "text-muted-foreground",
+                  d.due > 0 && (d.done / d.due >= 0.5 ? "text-white" : "text-muted-foreground"),
                   d.level === -1 && "border border-[var(--viz-grid)] text-muted-foreground",
                   d.level === -2 && "border border-[var(--viz-grid)]/40 text-muted-foreground/50",
                   d.date === today && "ring-2 ring-foreground/60 ring-offset-1 ring-offset-card",
