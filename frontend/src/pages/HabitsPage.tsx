@@ -1,10 +1,9 @@
-import { format } from "date-fns";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { Habit } from "@/api/client";
 import { useChecks, useHabitProgress, useHabits } from "@/api/dashboard";
-import { ColorDot, EmptyState, PageHeader } from "@/components/common";
+import { EmptyState, PageHeader } from "@/components/common";
 import { Medals } from "@/components/habits/Badges";
 import { HabitDialog } from "@/components/habits/HabitDialog";
 import { MatchHistory, RatingCard } from "@/components/habits/Rating";
@@ -16,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { nextColor } from "@/lib/colors";
-import { daysAgoISO, fromISO, todayISO } from "@/lib/dates";
+import { daysAgoISO, todayISO } from "@/lib/dates";
 import { habitStart } from "@/lib/habits";
 
 /** Habits as a rating: every day is a match, Elo moves you through levels 1-10, medals. */
@@ -30,7 +29,6 @@ export function HabitsPage() {
   useAchievementToasts(progress.data);
 
   const [editing, setEditing] = useState<Habit | "new" | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
 
   const byHabit = useMemo(() => {
     const m = new Map<number, Set<string>>();
@@ -42,7 +40,12 @@ export function HabitsPage() {
   }, [checks.data]);
 
   const list = habits.data ?? [];
-  const focus = list.find((h) => h.id === selected) ?? list[0];
+  // from the first habit's month, but check-ins are loaded for the last year only
+  const floor = `${yearStart.slice(0, 7)}-01`;
+  const firstMonth = list
+    .map((h) => habitStart(h, byHabit.get(h.id)))
+    .reduce((a, b) => (b < a ? b : a), `${today.slice(0, 7)}-01`);
+  const calendarFrom = firstMonth < floor ? floor : firstMonth;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,41 +72,20 @@ export function HabitsPage() {
           ) : (
             <>
               <TodayHabits habits={list} today={today} winGain={progress.data?.win_gain ?? 25} />
-              <WeekTable
-                habits={list}
-                byHabit={byHabit}
-                today={today}
-                focusId={focus?.id}
-                onSelect={setSelected}
-                onEdit={setEditing}
-              />
+              <WeekTable habits={list} byHabit={byHabit} today={today} onEdit={setEditing} />
             </>
           )}
 
-          {focus && (
+          {list.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <ColorDot token={focus.color} />
-                  {focus.name}: since{" "}
-                  {format(fromISO(habitStart(focus, byHabit.get(focus.id))), "MMMM yyyy")}
-                </CardTitle>
+                <CardTitle className="text-base">Every day</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  Total check-ins: {focus.total_checks}, best streak {focus.best_streak}. Tap a row
-                  in the week table to pick another habit.
+                  All habits together: the more of a day's habits you did, the brighter the day.
                 </p>
               </CardHeader>
               <CardContent>
-                <YearHeatmap
-                  key={focus.id}
-                  habit={focus}
-                  // check-ins are loaded for the last year: don't show older months as missed
-                  start={[habitStart(focus, byHabit.get(focus.id)), `${yearStart.slice(0, 7)}-01`]
-                    .sort()
-                    .at(-1)!}
-                  checks={byHabit.get(focus.id) ?? new Set()}
-                  today={today}
-                />
+                <YearHeatmap habits={list} byHabit={byHabit} today={today} start={calendarFrom} />
               </CardContent>
             </Card>
           )}
