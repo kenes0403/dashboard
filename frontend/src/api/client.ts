@@ -55,7 +55,6 @@ export type Habit = S["HabitOut"];
 export type HabitIn = S["HabitIn"];
 export type HabitCheck = S["HabitCheckOut"];
 export type HabitProgress = S["HabitProgress"];
-export type Badge = S["Badge"];
 export type Board = S["BoardOut"];
 export type Project = S["BoardSummary"];
 export type BoardIn = S["BoardIn"];

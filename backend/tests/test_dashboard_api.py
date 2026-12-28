@@ -84,7 +84,8 @@ async def _only_habit(client, name: str) -> dict:
 
 async def test_habit_progress(client):
     h = await _only_habit(client, "Read")
-    day = date(2027, 3, 10)
+    # the habit is created today, so the season starts today for it
+    day = date.today() + timedelta(days=2)
     for i in (2, 1, 0):
         await client.put(f"/dashboard/habits/{h['id']}/checks/{day - timedelta(days=i)}")
 
@@ -94,18 +95,39 @@ async def test_habit_progress(client):
     assert p["perfect_today"] is True
     assert p["best_streak"] == 3
     assert p["total_checks"] == 3
-    # 10 + 12 + 14 for the streak, plus a perfect-day bonus each day
-    assert p["xp"] == 36 + 3 * 20
-    assert p["xp_today"] == 14 + 20
-    assert p["level"] == 1
-    assert p["next_level"] == 100
+    # three wins: 25, 27, 29 on top of the 800 start
+    assert p["matches"] == 3 and p["wins"] == 3 and p["win_rate"] == 100
+    assert p["elo"] == 800 + 25 + 27 + 29
+    assert p["level"] == 4 and p["next_level"] == 1000
+    assert p["win_streak"] == 3 and p["recent_results"] == [True, True, True]
+    assert p["recent"][0]["delta"] == 29 and p["recent"][0]["elo"] == p["elo"]
+    assert p["history"][-1] == {"date": str(day), "elo": p["elo"]}
     assert len(p["days"]) == 14
     assert p["days"][-1] == {"date": str(day), "due": 1, "done": 1}
-    badges = {b["id"]: b for b in p["badges"]}
-    assert badges["streak_3"]["earned"] is True
-    assert badges["streak_7"]["earned"] is False
-    assert badges["streak_7"]["progress"] == 3
-    assert badges["perfect_1"]["earned"] is True
+    medals = {m["id"]: m for m in p["medals"]}
+    assert medals["streak"]["tier"] == 1 and medals["streak"]["next_goal"] == 7
+    assert medals["wins"]["tier"] == 1
+    assert medals["veteran"]["tier"] == 0 and medals["veteran"]["value"] == 3
+
+    # today isn't lost until it's over: unchecking it leaves today "in play"
+    await client.delete(f"/dashboard/habits/{h['id']}/checks/{day}")
+    p = (await client.get("/dashboard/habits/progress", params={"today": str(day)})).json()
+    assert p["matches"] == 2 and p["elo"] == 800 + 25 + 27
+    assert p["perfect_today"] is False and p["win_gain"] == 29
+    # the next day it counts as a loss
+    nxt = (
+        await client.get(
+            "/dashboard/habits/progress", params={"today": str(day + timedelta(days=1))}
+        )
+    ).json()
+    assert nxt["recent"][0] == {
+        "date": str(day),
+        "due": 1,
+        "done": 0,
+        "win": False,
+        "delta": -25,
+        "elo": 827,
+    }
 
 
 async def test_metric_drives_habit(client):

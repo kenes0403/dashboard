@@ -28,7 +28,6 @@ from app.modules.dashboard.models import (
     Task,
 )
 from app.modules.dashboard.schemas import (
-    Badge,
     BoardDetail,
     BoardIn,
     BoardOut,
@@ -37,6 +36,7 @@ from app.modules.dashboard.schemas import (
     ColumnIn,
     ColumnOut,
     ColumnPatch,
+    EloPoint,
     EntryIn,
     EntryOut,
     EntrySaved,
@@ -45,6 +45,8 @@ from app.modules.dashboard.schemas import (
     HabitOut,
     HabitPatch,
     HabitProgress,
+    MatchOut,
+    Medal,
     MetricIn,
     MetricOut,
     MetricPatch,
@@ -330,18 +332,16 @@ async def delete_habit(
     return Response(status_code=204)
 
 
-BADGES = [
-    # (id, name, description, icon, stat, goal)
-    ("streak_3", "Warm-up", "A 3-day streak on any habit", "flame", "best_streak", 3),
-    ("streak_7", "On fire", "A 7-day streak", "flame", "best_streak", 7),
-    ("streak_30", "Iron will", "A 30-day streak", "shield", "best_streak", 30),
-    ("streak_100", "Centurion", "A 100-day streak", "crown", "best_streak", 100),
-    ("perfect_1", "Perfect day", "Every habit due today, done", "star", "perfect_days", 1),
-    ("perfect_7", "Perfect week", "7 perfect days in a row", "sparkles", "best_perfect", 7),
-    ("checks_50", "Fifty", "50 check-ins", "check", "total_checks", 50),
-    ("checks_250", "Habit machine", "250 check-ins", "zap", "total_checks", 250),
-    ("level_5", "Disciplined", "Reach level 5", "trophy", "level", 5),
-]
+MEDALS = [
+    # (id, name, description, icon, stat, tier goals)
+    ("streak", "Streaker", "Longest streak on one habit, in days", "flame", "best_streak",
+     [3, 7, 30, 100]),
+    ("wins", "Win streak", "Days in a row with every habit done", "swords", "best_win_streak",
+     [3, 7, 14, 30]),
+    ("veteran", "Veteran", "Days won", "shield", "wins", [10, 50, 150, 365]),
+    ("grinder", "Grinder", "Check-ins", "target", "total_checks", [50, 250, 1000, 3000]),
+    ("climber", "Climber", "Highest level reached", "trophy", "peak_level", [4, 6, 8, 10]),
+]  # fmt: skip
 
 
 @router.get("/habits/progress", response_model=HabitProgress)
@@ -350,7 +350,7 @@ async def habit_progress(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> HabitProgress:
-    """XP, level, perfect days and badges, computed from all check-ins."""
+    """The habit rating (Elo, level 1-10, matches) and medals, from all check-ins."""
     day = _today(today)
     habits = list(
         await db.scalars(select(Habit).where(Habit.user_id == user.id, Habit.archived.is_(False)))
@@ -364,62 +364,92 @@ async def habit_progress(
 
     rows = [(past[h.id], h.days_of_week, born(h)) for h in habits]
     start = min((b for _, _, b in rows), default=day)
-    perfect = set(services.perfect_days(rows, start, day))
 
-    def total_xp(upto: date) -> int:
-        xp = sum(
-            services.habit_xp({d for d in past[h.id] if d <= upto}, h.days_of_week) for h in habits
-        )
-        return xp + services.XP_PERFECT_DAY * len([d for d in perfect if d <= upto])
+    def score(d: date) -> tuple[int, int]:
+        due = [c for c, dow, b in rows if b <= d and services.is_due(d, dow)]
+        return len(due), sum(d in c for c in due)
 
-    xp = total_xp(day)
-    xp_today = xp - total_xp(day - timedelta(days=1))
-    level = services.level_of(xp)
-    due_today = [h for h in habits if services.is_due(day, h.days_of_week)]
-    done_today = [h for h in due_today if day in past[h.id]]
+    days: list[tuple[date, int, int]] = []
+    d = min(max(start, services.SEASON_START), day)
+    while d <= day:
+        days.append((d, *score(d)))
+        d += timedelta(days=1)
+    due_today, done_today = days[-1][1], days[-1][2]
+    perfect_today = due_today > 0 and done_today >= due_today
+    # today only counts once it's won; until then it's still being played
+    played = days if perfect_today else days[:-1]
+    matches = services.play(played)
+    finished = services.play(days[:-1])
+    streak_before = services.win_streaks(finished)[0]
+    elo = matches[-1].elo if matches else services.ELO_START
+    level = services.level_for(elo)
+    peak = max([services.ELO_START, *(m.elo for m in matches)])
+    win_now, best_wins = services.win_streaks(matches)
+    last20 = matches[-20:]
+    wins = sum(m.win for m in matches)
+
+    by_day = {m.day: m.elo for m in matches}
+    history, running = [], services.ELO_START
+    for d0, _, _ in days:
+        running = by_day.get(d0, running)
+        history.append((d0, running))
+
     best_streak = max((services.best_streak(past[h.id], h.days_of_week) for h in habits), default=0)
     total_checks = sum(len(c) for c in past.values())
-
     stats = {
         "best_streak": best_streak,
-        "perfect_days": len(perfect),
-        "best_perfect": services.longest_run(perfect),
+        "best_win_streak": best_wins,
+        "wins": wins,
         "total_checks": total_checks,
-        "level": level,
+        "peak_level": services.level_for(peak),
     }
-    days = []
-    for i in range(13, -1, -1):
-        d = day - timedelta(days=i)
-        due = [c for c, dow, b in rows if b <= d and services.is_due(d, dow)]
-        days.append(ProgressDay(date=d, due=len(due), done=sum(d in c for c in due)))
+
+    def medal(mid: str, name: str, desc: str, icon: str, stat: str, goals: list[int]) -> Medal:
+        value = stats[stat]
+        tier = sum(value >= g for g in goals)
+        return Medal(
+            id=mid,
+            name=name,
+            description=desc,
+            icon=icon,
+            tier=tier,
+            goals=goals,
+            value=value,
+            next_goal=goals[tier] if tier < len(goals) else None,
+        )
+
+    nxt = level + 1
     return HabitProgress(
-        xp=xp,
+        elo=elo,
         level=level,
-        title=services.LEVEL_TITLES[min(level, len(services.LEVEL_TITLES)) - 1],
-        level_floor=services.level_floor(level),
-        next_level=services.level_floor(level + 1),
-        xp_today=xp_today,
-        due_today=len(due_today),
-        done_today=len(done_today),
-        perfect_today=day in perfect,
-        perfect_streak=services.run_ending(perfect, day),
-        best_perfect_streak=stats["best_perfect"],
-        perfect_days=len(perfect),
+        level_floor=services.LEVEL_ELO[level - 1],
+        next_level=services.LEVEL_ELO[nxt - 1] if nxt <= len(services.LEVEL_ELO) else None,
+        peak_elo=peak,
+        peak_level=services.level_for(peak),
+        due_today=due_today,
+        done_today=done_today,
+        perfect_today=perfect_today,
+        win_gain=services.match_delta(1, 1, streak_before) if due_today else 0,
+        matches=len(matches),
+        wins=wins,
+        losses=len(matches) - wins,
+        win_rate=round(100 * sum(m.win for m in last20) / len(last20)) if last20 else 0,
+        recent_results=[m.win for m in matches[-5:]][::-1],
+        win_streak=win_now,
+        best_win_streak=best_wins,
         best_streak=best_streak,
         total_checks=total_checks,
-        days=days,
-        badges=[
-            Badge(
-                id=bid,
-                name=name,
-                description=desc,
-                icon=icon,
-                earned=stats[stat] >= goal,
-                progress=min(stats[stat], goal),
-                goal=goal,
-            )
-            for bid, name, desc, icon, stat, goal in BADGES
+        recent=[
+            MatchOut(date=m.day, due=m.due, done=m.done, win=m.win, delta=m.delta, elo=m.elo)
+            for m in matches[-10:][::-1]
         ],
+        history=[EloPoint(date=d0, elo=e) for d0, e in history[-30:]],
+        days=[
+            ProgressDay(date=d0, due=a, done=b)
+            for d0 in (day - timedelta(days=i) for i in range(13, -1, -1))
+            for a, b in [score(d0)]
+        ],
+        medals=[medal(*m) for m in MEDALS],
     )
 
 

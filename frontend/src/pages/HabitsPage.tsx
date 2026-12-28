@@ -2,19 +2,16 @@ import { format } from "date-fns";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import type { Habit, Metric } from "@/api/client";
-import { useChecks, useEntries, useHabitProgress, useHabits, useMetrics } from "@/api/dashboard";
+import type { Habit } from "@/api/client";
+import { useChecks, useHabitProgress, useHabits } from "@/api/dashboard";
 import { ColorDot, EmptyState, PageHeader } from "@/components/common";
-import { Badges } from "@/components/habits/Badges";
+import { Medals } from "@/components/habits/Badges";
 import { HabitDialog } from "@/components/habits/HabitDialog";
-import { ProgressHero } from "@/components/habits/ProgressHero";
+import { MatchHistory, RatingCard } from "@/components/habits/Rating";
 import { TodayHabits } from "@/components/habits/TodayHabits";
 import { WeekTable } from "@/components/habits/WeekTable";
 import { YearHeatmap } from "@/components/habits/YearHeatmap";
 import { useAchievementToasts } from "@/components/habits/gamify";
-import { MetricsSection } from "@/components/metrics/MetricsSection";
-import { FocusNotes } from "@/components/productivity/FocusNotes";
-import { PomodoroWidget } from "@/components/productivity/Pomodoro";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +19,7 @@ import { nextColor } from "@/lib/colors";
 import { daysAgoISO, fromISO, todayISO } from "@/lib/dates";
 import { habitStart } from "@/lib/habits";
 
-/** Habits, the metrics that drive them, XP and badges, with the focus timer on the side. */
+/** Habits as a rating: every day is a match, Elo moves you through levels 1-10, medals. */
 export function HabitsPage() {
   const today = todayISO();
   const yearStart = daysAgoISO(7 * 53);
@@ -30,8 +27,6 @@ export function HabitsPage() {
   const habits = useHabits(today);
   const checks = useChecks(yearStart, today);
   const progress = useHabitProgress(today);
-  const metrics = useMetrics();
-  const todayEntries = useEntries(today, today);
   useAchievementToasts(progress.data);
 
   const [editing, setEditing] = useState<Habit | "new" | null>(null);
@@ -46,21 +41,14 @@ export function HabitsPage() {
     return m;
   }, [checks.data]);
 
-  const drivers = useMemo(() => {
-    const m = new Map<number, Metric>();
-    for (const x of metrics.data ?? []) if (x.habit_id !== null) m.set(x.habit_id, x);
-    return m;
-  }, [metrics.data]);
-  const values = new Map((todayEntries.data ?? []).map((e) => [e.metric_id, e.value]));
-
   const list = habits.data ?? [];
   const focus = list.find((h) => h.id === selected) ?? list[0];
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Habits & metrics"
-        description="Keep streaks alive, earn XP and level up. Metrics can check habits off for you."
+        title="Habits"
+        description="Every day is a match: do all habits due to win Elo and climb from level 1 to 10."
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus /> Habit
@@ -68,23 +56,19 @@ export function HabitsPage() {
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-          {progress.data ? (
-            <ProgressHero p={progress.data} />
-          ) : (
-            <Skeleton className="h-44 w-full" />
-          )}
+          {progress.data ? <RatingCard p={progress.data} /> : <Skeleton className="h-64 w-full" />}
 
           {habits.isPending ? (
             <Skeleton className="h-48 w-full" />
           ) : !list.length ? (
             <EmptyState>
-              No habits yet. Add one, e.g. “Workout” on weekdays, and start earning XP.
+              No habits yet. Add one, e.g. “Workout” on weekdays, and play your first match.
             </EmptyState>
           ) : (
             <>
-              <TodayHabits habits={list} today={today} drivers={drivers} values={values} />
+              <TodayHabits habits={list} today={today} winGain={progress.data?.win_gain ?? 25} />
               <WeekTable
                 habits={list}
                 byHabit={byHabit}
@@ -95,8 +79,6 @@ export function HabitsPage() {
               />
             </>
           )}
-
-          <MetricsSection today={today} habits={list} />
 
           {focus && (
             <Card>
@@ -124,9 +106,8 @@ export function HabitsPage() {
         </div>
 
         <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-          <PomodoroWidget />
-          {progress.data && <Badges badges={progress.data.badges} />}
-          <FocusNotes />
+          {progress.data && <Medals medals={progress.data.medals} />}
+          {progress.data && <MatchHistory p={progress.data} />}
         </aside>
       </div>
 

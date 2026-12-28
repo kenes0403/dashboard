@@ -276,7 +276,7 @@ export interface paths {
         };
         /**
          * Habit Progress
-         * @description XP, level, perfect days and badges, computed from all check-ins.
+         * @description The habit rating (Elo, level 1-10, matches) and medals, from all check-ins.
          */
         get: operations["habit_progress_dashboard_habits_progress_get"];
         put?: never;
@@ -1688,23 +1688,6 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** Badge */
-        Badge: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Description */
-            description: string;
-            /** Icon */
-            icon: string;
-            /** Earned */
-            earned: boolean;
-            /** Progress */
-            progress: number;
-            /** Goal */
-            goal: number;
-        };
         /** BoardDetail */
         BoardDetail: {
             /** Id */
@@ -2050,6 +2033,16 @@ export interface components {
             /** Days */
             days: components["schemas"]["ActivityDay"][];
         };
+        /** EloPoint */
+        EloPoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Elo */
+            elo: number;
+        };
         /** EndpointIn */
         EndpointIn: {
             /** Endpoint */
@@ -2271,41 +2264,55 @@ export interface components {
         };
         /**
          * HabitProgress
-         * @description Gamification summary for the habits page.
+         * @description The habit rating: every day with habits due is a match won or lost.
          */
         HabitProgress: {
-            /** Xp */
-            xp: number;
+            /** Elo */
+            elo: number;
             /** Level */
             level: number;
-            /** Title */
-            title: string;
             /** Level Floor */
             level_floor: number;
             /** Next Level */
-            next_level: number;
-            /** Xp Today */
-            xp_today: number;
+            next_level: number | null;
+            /** Peak Elo */
+            peak_elo: number;
+            /** Peak Level */
+            peak_level: number;
             /** Due Today */
             due_today: number;
             /** Done Today */
             done_today: number;
             /** Perfect Today */
             perfect_today: boolean;
-            /** Perfect Streak */
-            perfect_streak: number;
-            /** Best Perfect Streak */
-            best_perfect_streak: number;
-            /** Perfect Days */
-            perfect_days: number;
+            /** Win Gain */
+            win_gain: number;
+            /** Matches */
+            matches: number;
+            /** Wins */
+            wins: number;
+            /** Losses */
+            losses: number;
+            /** Win Rate */
+            win_rate: number;
+            /** Recent Results */
+            recent_results: boolean[];
+            /** Win Streak */
+            win_streak: number;
+            /** Best Win Streak */
+            best_win_streak: number;
             /** Best Streak */
             best_streak: number;
             /** Total Checks */
             total_checks: number;
+            /** Recent */
+            recent: components["schemas"]["MatchOut"][];
+            /** History */
+            history: components["schemas"]["EloPoint"][];
             /** Days */
             days: components["schemas"]["ProgressDay"][];
-            /** Badges */
-            badges: components["schemas"]["Badge"][];
+            /** Medals */
+            medals: components["schemas"]["Medal"][];
         };
         /** ImportIn */
         ImportIn: {
@@ -2341,6 +2348,24 @@ export interface components {
             /** Status */
             status: ("known" | "review") | null;
         };
+        /** MatchOut */
+        MatchOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Due */
+            due: number;
+            /** Done */
+            done: number;
+            /** Win */
+            win: boolean;
+            /** Delta */
+            delta: number;
+            /** Elo */
+            elo: number;
+        };
         /** Me */
         Me: {
             /** Id */
@@ -2351,6 +2376,28 @@ export interface components {
             name: string | null;
             /** Picture Url */
             picture_url: string | null;
+        };
+        /**
+         * Medal
+         * @description A medal with tiers (1 bronze, 2 silver, 3 gold, 4 diamond); tier 0 = not yet.
+         */
+        Medal: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Tier */
+            tier: number;
+            /** Goals */
+            goals: number[];
+            /** Value */
+            value: number;
+            /** Next Goal */
+            next_goal: number | null;
         };
         /** MetricIn */
         MetricIn: {

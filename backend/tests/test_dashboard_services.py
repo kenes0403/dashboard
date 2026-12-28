@@ -4,11 +4,11 @@ from app.modules.dashboard.services import (
     POSITION_STEP,
     best_streak,
     current_streak,
-    habit_xp,
-    level_floor,
-    level_of,
+    level_for,
     longest_run,
+    match_delta,
     perfect_days,
+    play,
     position_between,
     run_ending,
 )
@@ -60,21 +60,26 @@ def test_position_between():
 # ---------- gamification ----------
 
 
-def test_levels_grow_quadratically():
-    assert [level_floor(n) for n in (1, 2, 3, 4)] == [0, 100, 300, 600]
-    assert level_of(0) == 1
-    assert level_of(99) == 1
-    assert level_of(100) == 2
-    assert level_of(650) == 4
+def test_levels_by_elo():
+    assert [level_for(e) for e in (100, 499, 500, 800, 1000, 1999, 2000, 3500)] == [
+        1, 1, 2, 3, 5, 9, 10, 10,
+    ]  # fmt: skip
 
 
-def test_habit_xp_rewards_streaks():
-    # three days in a row: 10, 12, 14
-    assert habit_xp(days(0, 1, 2), DAILY) == 36
-    # a gap resets the bonus
-    assert habit_xp(days(0, 2), DAILY) == 20
-    # a check on an unscheduled day (Saturday for weekdays) is worth a little
-    assert habit_xp(days(5), WEEKDAYS) == 5
+def test_matches_win_and_lose_elo():
+    # a win is +25 plus 2 per earlier win in a row, capped at +10
+    assert match_delta(3, 3, 0) == 25
+    assert match_delta(3, 3, 2) == 29
+    assert match_delta(1, 1, 50) == 35
+    # a loss costs in proportion to what was missed
+    assert match_delta(4, 0, 5) == -25
+    assert match_delta(4, 2, 0) == -12
+    assert match_delta(4, 3, 0) == -6
+    games = play([(MON, 2, 2), (MON + timedelta(days=1), 2, 2), (MON + timedelta(days=2), 0, 0),
+                  (MON + timedelta(days=3), 2, 0)])  # fmt: skip
+    assert [(m.delta, m.elo) for m in games] == [(25, 825), (27, 852), (-25, 827)]
+    # Elo never drops below the floor
+    assert play([(MON + timedelta(days=i), 1, 0) for i in range(100)])[-1].elo == 100
 
 
 def test_perfect_days_need_every_due_habit():
