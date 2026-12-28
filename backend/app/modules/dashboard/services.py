@@ -1,6 +1,7 @@
 """Pure helpers for the dashboard module (no DB access): streaks and card ordering."""
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 POSITION_STEP = 1024.0
@@ -63,53 +64,69 @@ def position_between(above: float | None, below: float | None) -> float | None:
     return (above + below) / 2
 
 
-# ------------------------------------------------------------------ habit gamification
+# ------------------------------------------------------------------ habit rating (Elo)
+#
+# Every day with habits due is a match. Do every habit due that day and you win: +25 Elo,
+# plus a win-streak bonus. Miss some and you lose Elo in proportion to what you missed,
+# down to -25 for a day with nothing done. Elo maps to levels 1-10.
 
-XP_CHECK = 10  # a scheduled check-in
-XP_EXTRA = 5  # a check on a day the habit isn't scheduled
-XP_STREAK_STEP = 2  # bonus per streak day, capped
-STREAK_BONUS_CAP = 10
-XP_PERFECT_DAY = 20  # every habit due that day was done
+SEASON_START = date(2026, 12, 28)  # the rating counts from here; older check-ins feed medals
+ELO_START = 800
+ELO_FLOOR = 100
+ELO_WIN = 25
+ELO_LOSS = 25  # for a day with nothing done; partial days lose less
+WIN_STREAK_STEP = 2  # bonus per win in a row, capped
+WIN_STREAK_CAP = 10
 
-LEVEL_TITLES = [
-    "Rookie",
-    "Starter",
-    "Consistent",
-    "Committed",
-    "Disciplined",
-    "Focused",
-    "Relentless",
-    "Unstoppable",
-    "Master",
-    "Legend",
-]
+# lowest Elo of each level, 1..10
+LEVEL_ELO = [0, 500, 700, 850, 1000, 1150, 1300, 1500, 1750, 2000]
 
 
-def level_floor(level: int) -> int:
-    """Total XP needed to reach a level (1 → 0, 2 → 100, 3 → 300, 4 → 600, …)."""
-    return 50 * (level - 1) * level
+def level_for(elo: int) -> int:
+    return max(n for n, floor in enumerate(LEVEL_ELO, start=1) if elo >= floor)
 
 
-def level_of(xp: int) -> int:
-    level = 1
-    while level_floor(level + 1) <= xp:
-        level += 1
-    return level
+@dataclass(frozen=True)
+class Match:
+    day: date
+    due: int
+    done: int
+    delta: int
+    elo: int  # after the match
+
+    @property
+    def win(self) -> bool:
+        return self.done >= self.due
 
 
-def habit_xp(checks: set[date], days_of_week: Collection[int]) -> int:
-    """XP from one habit's check-ins: base points plus a growing streak bonus."""
-    xp = 0
-    run = 0
-    prev: date | None = None
-    for d in sorted(checks):
-        if not days_of_week or not is_due(d, days_of_week):
-            xp += XP_EXTRA
+def match_delta(due: int, done: int, win_streak: int) -> int:
+    """Elo change for a day; `win_streak` counts wins before this day."""
+    if done >= due:
+        return ELO_WIN + min(WIN_STREAK_STEP * win_streak, WIN_STREAK_CAP)
+    return -round(ELO_LOSS * (1 - done / due))
+
+
+def play(days: Sequence[tuple[date, int, int]]) -> list[Match]:
+    """Run the season: (day, due, done) per day with something due, oldest first."""
+    elo, streak, out = ELO_START, 0, []
+    for d, due, done in days:
+        if due <= 0:
             continue
-        run = run + 1 if prev is not None and _prev_due(d, days_of_week) == prev else 1
-        prev = d
-        xp += XP_CHECK + XP_STREAK_STEP * min(run - 1, STREAK_BONUS_CAP)
-    return xp
+        delta = match_delta(due, done, streak)
+        new = max(ELO_FLOOR, elo + delta)
+        out.append(Match(d, due, done, new - elo, new))
+        elo = new
+        streak = streak + 1 if done >= due else 0
+    return out
+
+
+def win_streaks(matches: Sequence[Match]) -> tuple[int, int]:
+    """(current, best) wins in a row."""
+    best = run = 0
+    for m in matches:
+        run = run + 1 if m.win else 0
+        best = max(best, run)
+    return run, best
 
 
 def perfect_days(

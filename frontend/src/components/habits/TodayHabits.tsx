@@ -1,28 +1,23 @@
-import { Check, Link2, PartyPopper } from "lucide-react";
+import { Check, PartyPopper } from "lucide-react";
 import { useState } from "react";
 
-import type { Habit, Metric } from "@/api/client";
+import type { Habit } from "@/api/client";
 import { useToggleCheck } from "@/api/dashboard";
-import { MetricQuickInput } from "@/components/metrics/MetricQuickInput";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { seriesVar } from "@/lib/colors";
-import { fmtValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { Burst, StreakFlame } from "./GameBits";
-import { xpForCheck } from "./gamify";
 
 type Props = {
   habits: Habit[];
   today: string;
-  /** metric that drives each habit, by habit id */
-  drivers: Map<number, Metric>;
-  /** today's value per metric id */
-  values: Map<number, number>;
+  /** Elo for winning today (finishing every habit due) */
+  winGain: number;
 };
 
 /** Big tappable tiles for today, scheduled habits first. */
-export function TodayHabits({ habits, today, drivers, values }: Props) {
+export function TodayHabits({ habits, today, winGain }: Props) {
   const due = habits.filter((h) => h.due_today);
   const done = due.filter((h) => h.done_today).length;
   const perfect = due.length > 0 && done === due.length;
@@ -31,7 +26,7 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle className="text-base">Today</CardTitle>
+        <CardTitle className="text-base">Today's match</CardTitle>
         <CardAction className="text-sm text-muted-foreground tabular-nums">
           {done} of {due.length} done
         </CardAction>
@@ -45,7 +40,7 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
           />
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {perfect && (
           <div
             role="status"
@@ -56,19 +51,13 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
           >
             <PartyPopper className="animate-pop size-6 shrink-0" />
             <div className="text-sm">
-              <b>Perfect day!</b> Every habit done. +20 XP bonus.
+              <b>Day won!</b> Every habit done. +{winGain} Elo.
             </div>
           </div>
         )}
-        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {ordered.map((h) => (
-            <HabitTile
-              key={h.id}
-              habit={h}
-              today={today}
-              driver={drivers.get(h.id)}
-              value={drivers.has(h.id) ? (values.get(drivers.get(h.id)!.id) ?? null) : null}
-            />
+            <HabitTile key={h.id} habit={h} today={today} />
           ))}
         </div>
       </CardContent>
@@ -76,33 +65,18 @@ export function TodayHabits({ habits, today, drivers, values }: Props) {
   );
 }
 
-function HabitTile({
-  habit: h,
-  today,
-  driver,
-  value,
-}: {
-  habit: Habit;
-  today: string;
-  driver?: Metric;
-  value: number | null;
-}) {
+function HabitTile({ habit: h, today }: { habit: Habit; today: string }) {
   const toggle = useToggleCheck();
-  const [fx, setFx] = useState<{ key: number; xp: number } | null>(null);
+  const [fx, setFx] = useState(0);
   const color = seriesVar(h.color);
   const done = h.done_today;
   // current_streak still counts up to yesterday while today is open
   const streak = h.current_streak;
 
   const flip = () => {
-    if (!done) setFx({ key: (fx?.key ?? 0) + 1, xp: xpForCheck(streak, h.due_today) });
+    if (!done) setFx(fx + 1);
     toggle.mutate({ habitId: h.id, day: today, done: !done });
   };
-
-  const goal =
-    driver && driver.target !== null
-      ? `${driver.target_direction === "at_most" ? "≤" : "≥"} ${fmtValue(driver, driver.target)}`
-      : null;
 
   return (
     <div
@@ -132,7 +106,7 @@ function HabitTile({
           style={done ? undefined : { color }}
         >
           {done && <Check className="size-5" strokeWidth={3} />}
-          {fx && done && <Burst key={fx.key} color="white" />}
+          {fx > 0 && done && <Burst key={fx} color="white" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{h.name}</span>
@@ -143,7 +117,7 @@ function HabitTile({
             )}
           >
             {!h.due_today ? (
-              "Rest day · bonus +5 XP"
+              "Rest day · not in today's match"
             ) : streak > 0 ? (
               <>
                 <StreakFlame
@@ -159,37 +133,6 @@ function HabitTile({
           </span>
         </span>
       </button>
-
-      {fx && done && (
-        <span
-          key={fx.key}
-          className="animate-float-xp pointer-events-none absolute top-0 left-1/2 rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-foreground shadow"
-        >
-          +{fx.xp} XP
-        </span>
-      )}
-
-      {driver && (
-        <div
-          className={cn(
-            "flex items-center gap-2 border-t px-3 py-2 text-xs",
-            done ? "border-white/25 text-white/85" : "text-muted-foreground",
-          )}
-        >
-          <Link2 className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate" title={driver.name}>
-            {goal ?? driver.name}
-          </span>
-          <div
-            className={cn(
-              done &&
-                "[&_input]:border-white/40 [&_input]:bg-white/15 [&_input]:text-white [&_input]:placeholder:text-white/70 [&_span]:text-white/85",
-            )}
-          >
-            <MetricQuickInput metric={driver} day={today} value={value} />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

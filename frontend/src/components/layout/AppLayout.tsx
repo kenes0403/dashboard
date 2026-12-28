@@ -17,8 +17,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UnauthorizedError } from "@/api/client";
 import { useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { TimerPill } from "@/components/productivity/Pomodoro";
-import { TimerProvider } from "@/components/productivity/TimerProvider";
 import { ClaudeConnectorDialog } from "@/components/layout/ClaudeConnectorDialog";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
 import { ProjectDock } from "@/components/layout/ProjectDock";
@@ -107,7 +105,7 @@ export function AppLayout() {
   const initials = (user.name ?? user.email).slice(0, 2).toUpperCase();
 
   return (
-    <TimerProvider>
+    <>
       <div className="flex min-h-svh bg-background">
         <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col gap-7 border-r border-sidebar-border bg-sidebar px-3 py-5 md:flex">
           <Brand />
@@ -137,7 +135,6 @@ export function AppLayout() {
             <span className="text-sm font-medium text-muted-foreground">{pageTitle(pathname)}</span>
 
             <div className="ml-auto flex items-center gap-1">
-              <TimerPill />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account">
@@ -183,6 +180,6 @@ export function AppLayout() {
       <ProjectDock hidden={dockHidden} onHide={setDockHidden} />
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
       <ClaudeConnectorDialog open={claudeOpen} onOpenChange={setClaudeOpen} />
-    </TimerProvider>
+    </>
   );
 }

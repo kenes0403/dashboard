@@ -16,7 +16,7 @@ export const NAV_GROUPS = [
     items: [
       { to: "/", label: "Today", icon: Sun },
       { to: "/calendar", label: "Calendar", icon: CalendarDays },
-      { to: "/habits", label: "Habits & metrics", icon: Flame },
+      { to: "/habits", label: "Habits", icon: Flame },
       { to: "/tasks", label: "Projects", icon: ListTodo },
       { to: "/education", label: "Education", icon: BookOpenCheck },
       { to: "/finance", label: "Finance", icon: Wallet },

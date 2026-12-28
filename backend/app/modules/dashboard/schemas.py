@@ -113,14 +113,31 @@ class HabitOut(ORM):
     total_checks: int
 
 
-class Badge(BaseModel):
+class Medal(BaseModel):
+    """A medal with tiers (1 bronze, 2 silver, 3 gold, 4 diamond); tier 0 = not yet."""
+
     id: str
     name: str
     description: str
     icon: str  # lucide icon name the UI maps
-    earned: bool
-    progress: int
-    goal: int
+    tier: int
+    goals: list[int]  # what each tier needs
+    value: int
+    next_goal: int | None  # None once maxed
+
+
+class MatchOut(BaseModel):
+    date: date
+    due: int
+    done: int
+    win: bool
+    delta: int
+    elo: int  # after the match
+
+
+class EloPoint(BaseModel):
+    date: date
+    elo: int
 
 
 class ProgressDay(BaseModel):
@@ -130,24 +147,32 @@ class ProgressDay(BaseModel):
 
 
 class HabitProgress(BaseModel):
-    """Gamification summary for the habits page."""
+    """The habit rating: every day with habits due is a match won or lost."""
 
-    xp: int
-    level: int
-    title: str
-    level_floor: int  # XP where this level started
-    next_level: int  # XP needed for the next level
-    xp_today: int
+    elo: int
+    level: int  # 1..10
+    level_floor: int  # Elo where this level starts
+    next_level: int | None  # Elo of the next level; None at level 10
+    peak_elo: int
+    peak_level: int
+    # today: counts once every habit due is done
     due_today: int
     done_today: int
     perfect_today: bool
-    perfect_streak: int  # consecutive perfect days
-    best_perfect_streak: int
-    perfect_days: int
+    win_gain: int  # Elo for finishing today
+    matches: int
+    wins: int
+    losses: int
+    win_rate: int  # % over the last 20 matches
+    recent_results: list[bool]  # last 5 matches, newest first (True = win)
+    win_streak: int
+    best_win_streak: int
     best_streak: int  # longest single-habit streak
     total_checks: int
+    recent: list[MatchOut]  # last 10 matches, newest first
+    history: list[EloPoint]  # Elo at the end of each of the last 30 days
     days: list[ProgressDay]  # last 14 days, oldest first
-    badges: list[Badge]
+    medals: list[Medal]
 
 
 class HabitCheckOut(ORM):
