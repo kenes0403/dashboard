@@ -81,7 +81,7 @@ export function HabitsPage() {
               <CardHeader>
                 <CardTitle className="text-base">Every day</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  All habits together: the more of a day's habits you did, the brighter the day.
+                  All habits together: each day fills up from the bottom as you do its habits.
                 </p>
               </CardHeader>
               <CardContent>
