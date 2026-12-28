@@ -38,6 +38,7 @@ from app.modules.dashboard.schemas import (
     TodoOut,
     TodoPatch,
 )
+from app.modules.education import certs as crt
 from app.modules.education import router as edu
 from app.modules.finance import router as fin
 from app.modules.interviews import router as iv
@@ -59,7 +60,9 @@ mcp = MCPServer(
         "(YYYY-MM-DD). Priority: 0 none, 1 low, 2 medium, 3 high. Reminders are push "
         "notifications to the user's phone at a local time. Education is a board of courses, "
         "books and other study resources (To learn = backlog, In progress, Done) with progress;"
-        " status shelf is the Library, a hidden list of saved courses. Finance tracks expenses,"
+        " status shelf is the Library, a hidden list of saved courses. Certifications lists the"
+        " certificates the user holds (with expiry) and roadmaps of exams in order, each with"
+        " preparation steps. Finance tracks expenses,"
         " income and recurring payments (subscriptions, rent) in two separate wallets, USD and "
         "KZT (tenge), never converted into each other."
     ),
@@ -432,6 +435,221 @@ async def update_learning_progress(ctx: Context, resource_id: int, value: float)
         body = edu.ProgressIn(value=value)
         r = await edu.set_progress(rid=resource_id, body=body, user=user, db=db)
         return r.model_dump(mode="json")
+
+
+# ------------------------------------------------------------------ certifications
+
+CertStatus = Literal["planned", "preparing", "passed"]
+StepKind = Literal["course", "mock", "simulator", "practice", "lab", "book", "exam", "other"]
+Template = Literal["kubestronaut", "aws", "terraform"]
+
+
+def _cert_brief(c: crt.CertOut) -> dict[str, Any]:
+    d = c.model_dump(mode="json")
+    d.pop("position", None)
+    d.pop("color", None)
+    d.pop("image_url", None)
+    return d
+
+
+async def _path_id(db: AsyncSession, user: User, roadmap: str | int | None) -> int | None:
+    """A roadmap by id or (case-insensitive) name."""
+    if roadmap is None or roadmap == "":
+        return None
+    rows = list(await db.scalars(select(crt.CertPath).where(crt.CertPath.user_id == user.id)))
+    for p in rows:
+        if (
+            str(p.id) == str(roadmap).strip()
+            or p.name.casefold() == str(roadmap).strip().casefold()
+        ):
+            return p.id
+    names = ", ".join(p.name for p in rows) or "none yet"
+    raise ToolError(f"No roadmap '{roadmap}'. Roadmaps: {names}")
+
+
+@mcp.tool()
+async def list_certifications(ctx: Context, day: date | None = None) -> dict[str, Any]:
+    """Certifications: roadmaps (exams in order, with `passed` of `total`), every
+    certification with its state (planned, preparing, active, expiring within 90 days,
+    expired), dates and preparation steps, and counts. `days_left` is days to expiry for a
+    passed exam, or to the exam date for one being prepared."""
+    async with _session(ctx) as (db, user):
+        b = await crt.board(today=day, user=user, db=db)
+        by_id = {c.id: c for c in b.certs}
+        return {
+            "stats": b.stats.model_dump(),
+            "roadmaps": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "passed": p.passed,
+                    "total": p.total,
+                    "exams": [by_id[i].code or by_id[i].name for i in p.cert_ids],
+                }
+                for p in b.paths
+            ],
+            "certifications": [_cert_brief(c) for c in b.certs],
+        }
+
+
+@mcp.tool()
+async def add_certification(
+    ctx: Context,
+    name: str,
+    code: str | None = None,
+    issuer: str | None = None,
+    status: CertStatus = "passed",
+    passed_on: date | None = None,
+    expires_on: date | None = None,
+    valid_months: int | None = None,
+    exam_date: date | None = None,
+    credential_id: str | None = None,
+    credential_url: str | None = None,
+    badge_image_url: str | None = None,
+    roadmap: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Add a certification the user holds (status "passed", with passed_on and either
+    expires_on or valid_months, e.g. 24 for CNCF, 36 for AWS) or one they're going for
+    ("planned" / "preparing", optionally with exam_date). `roadmap` puts it at the end of a
+    roadmap, by name or id."""
+    async with _session(ctx) as (db, user):
+        try:
+            body = crt.CertIn(
+                name=name,
+                code=code,
+                issuer=issuer,
+                status=status,
+                passed_on=passed_on,
+                expires_on=expires_on,
+                valid_months=valid_months,
+                target_date=exam_date,
+                credential_id=credential_id,
+                credential_url=credential_url,  # type: ignore[arg-type]
+                image_url=badge_image_url,  # type: ignore[arg-type]
+                path_id=await _path_id(db, user, roadmap),
+                notes=notes,
+            )
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        if expires_on is None:
+            body.model_fields_set.discard("expires_on")
+        return _cert_brief(await crt.create_cert(body=body, today=None, user=user, db=db))
+
+
+@mcp.tool()
+async def update_certification(
+    ctx: Context,
+    cert_id: int,
+    name: str | None = None,
+    code: str | None = None,
+    issuer: str | None = None,
+    status: CertStatus | None = None,
+    passed_on: date | None = None,
+    expires_on: date | None = None,
+    valid_months: int | None = None,
+    exam_date: date | None = None,
+    credential_id: str | None = None,
+    credential_url: str | None = None,
+    badge_image_url: str | None = None,
+    roadmap: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Change a certification; only the fields given change. Mark an exam passed with
+    status="passed" and passed_on (the expiry follows from valid_months unless expires_on
+    is given). Set exam_date when the exam is booked. `roadmap` moves it to a roadmap."""
+    given = {
+        "name": name,
+        "code": code,
+        "issuer": issuer,
+        "status": status,
+        "passed_on": passed_on,
+        "expires_on": expires_on,
+        "valid_months": valid_months,
+        "target_date": exam_date,
+        "credential_id": credential_id,
+        "credential_url": credential_url,
+        "image_url": badge_image_url,
+        "notes": notes,
+    }
+    async with _session(ctx) as (db, user):
+        fields: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
+        if roadmap is not None:
+            fields["path_id"] = await _path_id(db, user, roadmap)
+        try:
+            body = crt.CertPatch.model_validate(fields)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        out = await crt.update_cert(cert_id=cert_id, body=body, today=None, user=user, db=db)
+        return _cert_brief(out)
+
+
+@mcp.tool()
+async def delete_certification(ctx: Context, cert_id: int) -> str:
+    """Delete a certification and its steps."""
+    async with _session(ctx) as (db, user):
+        await crt.delete_cert(cert_id=cert_id, user=user, db=db)
+        return "deleted"
+
+
+@mcp.tool()
+async def add_cert_step(
+    ctx: Context, cert_id: int, title: str, kind: StepKind = "other", url: str | None = None
+) -> dict[str, Any]:
+    """Add a preparation step at the end of a certification's roadmap, e.g. a course
+    (kind "course"), mock exams ("mock"), the killer.sh simulator ("simulator")."""
+    async with _session(ctx) as (db, user):
+        try:
+            body = crt.StepIn(title=title, kind=kind, url=url)  # type: ignore[arg-type]
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        out = await crt.add_step(cert_id=cert_id, body=body, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
+@mcp.tool()
+async def set_cert_step_done(ctx: Context, step_id: int, done: bool = True) -> dict[str, Any]:
+    """Tick a preparation step off (or undo it). The first step done marks the exam as
+    being prepared."""
+    async with _session(ctx) as (db, user):
+        body = crt.StepPatch(done=done)
+        out = await crt.update_step(step_id=step_id, body=body, today=None, user=user, db=db)
+        return out.model_dump(mode="json")
+
+
+@mcp.tool()
+async def delete_cert_step(ctx: Context, step_id: int) -> str:
+    async with _session(ctx) as (db, user):
+        await crt.delete_step(step_id=step_id, user=user, db=db)
+        return "deleted"
+
+
+@mcp.tool()
+async def start_roadmap(
+    ctx: Context, template: Template | None = None, name: str | None = None
+) -> dict[str, Any]:
+    """Start a certification roadmap: from a template (kubestronaut: KCNA, KCSA, CKAD, CKA,
+    CKS; aws: CLF, SAA, SOA, DOP; terraform), which adds the exams in order with
+    preparation steps, or an empty one with your `name`. Exams the user already has with
+    the same code join the roadmap."""
+    async with _session(ctx) as (db, user):
+        if template:
+            p = await crt.apply_template(key=template, user=user, db=db)
+        elif name and name.strip():
+            p = await crt.create_path(body=crt.PathIn(name=name.strip()), user=user, db=db)
+        else:
+            raise ToolError("Give a template or a name")
+        return {"id": p.id, "name": p.name}
+
+
+@mcp.tool()
+async def order_roadmap(ctx: Context, roadmap: str, cert_ids: list[int]) -> str:
+    """Set the order of a roadmap's exams (cert ids, first to last)."""
+    async with _session(ctx) as (db, user):
+        pid = await _path_id(db, user, roadmap)
+        assert pid is not None
+        await crt.order_path(path_id=pid, body=crt.OrderIn(ids=cert_ids), user=user, db=db)
+        return "ok"
 
 
 # ------------------------------------------------------------------ finance

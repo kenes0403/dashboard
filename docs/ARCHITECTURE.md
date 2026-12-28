@@ -113,6 +113,7 @@
 - `certifications(id, path_id, name, code, issuer, color, image_url, status[planned|preparing|passed], position, target_date, passed_on, expires_on, valid_months, credential_id, credential_url, notes)`. Состояние считается по датам: active, expiring (≤ 90 дней), expired. Если указан срок действия и не указана дата окончания, она считается от даты сдачи.
 - `cert_steps(id, cert_id, title, kind[course|mock|simulator|practice|lab|book|exam|other], url, done, done_on, position)`: шаги подготовки; первый отмеченный шаг переводит экзамен в preparing.
 - API `/education/certs`: доска (роадмапы, все сертификаты с шагами, счётчики), CRUD сертификатов, шагов и роадмапов, порядок экзаменов и шагов, шаблоны `kubestronaut`, `aws`, `terraform` (экзамены по порядку со сроком действия и шагами; уже имеющиеся экзамены с тем же кодом просто входят в роадмап).
+- MCP: `list_certifications`, `add_certification`, `update_certification`, `delete_certification`, `add_cert_step`, `set_cert_step_done`, `delete_cert_step`, `start_roadmap` (шаблон или своё название), `order_roadmap`. Роадмап можно указать по названию.
 
 ### Спринты
 - `sprints(id, number, starts_on, ends_on, goal, closed_at, done_count, carried_count)`: двухнедельные спринты по всем проектам, один за другим. Первый начинается с понедельника; начало текущего спринта можно сдвинуть в настройках (спринт должен включать сегодня), конец и следующий спринт сдвигаются следом, и следующие начинаются в тот же день недели.
