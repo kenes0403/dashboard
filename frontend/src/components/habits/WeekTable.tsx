@@ -72,7 +72,7 @@ export function WeekTable({
   byHabit: Map<number, Set<string>>;
   today: string;
   focusId?: number;
-  onSelect: (id: number) => void;
+  onSelect?: (id: number) => void;
   onEdit: (h: Habit) => void;
 }) {
   const [weekOffset, setWeekOffset] = useState(0);
@@ -143,7 +143,7 @@ export function WeekTable({
               <tr
                 key={h.id}
                 className={cn("border-t", focusId === h.id && "bg-muted/40")}
-                onClick={() => onSelect(h.id)}
+                onClick={onSelect ? () => onSelect(h.id) : undefined}
               >
                 <td className="py-2 pr-3">
                   <div className="flex items-center gap-2 font-medium">
