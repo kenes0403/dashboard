@@ -26,6 +26,7 @@ from app.auth.models import User
 from app.db import SessionLocal
 from app.modules.applications import router as apps
 from app.modules.calendar import availability as avail
+from app.modules.calendar import router as cal
 from app.modules.dashboard import router as dash
 from app.modules.dashboard import sprints as spr
 from app.modules.dashboard.schemas import (
@@ -45,6 +46,7 @@ from app.modules.interviews import router as iv
 from app.modules.mcp.models import ApiToken
 from app.modules.mcp.tokens import hash_token
 from app.modules.push import reminders as rem
+from app.modules.shopping import router as shop
 
 USER_KEY = "lifeos.user_id"
 
@@ -650,6 +652,139 @@ async def order_roadmap(ctx: Context, roadmap: str, cert_ids: list[int]) -> str:
         assert pid is not None
         await crt.order_path(path_id=pid, body=crt.OrderIn(ids=cert_ids), user=user, db=db)
         return "ok"
+
+
+# ------------------------------------------------------------------ family & shopping
+
+
+async def _store(db: AsyncSession, owner: User, store: str | None) -> int | None:
+    """A store by name (case-insensitive) or id; None means "anywhere"."""
+    if store is None or not store.strip():
+        return None
+    rows = await shop._stores(db, owner)
+    key = store.strip().casefold()
+    for st in rows:
+        if str(st.id) == key or st.name.casefold() == key:
+            return st.id
+    names = ", ".join(st.name for st in rows)
+    raise ToolError(f"No store '{store}'. Stores: {names} (add_shopping_store adds one)")
+
+
+@mcp.tool()
+async def family(ctx: Context) -> dict[str, Any]:
+    """Who is in the household, who the signed-in person is, and what is shared."""
+    from app.auth.household import get_household
+
+    async with _session(ctx) as (db, user):
+        return (await get_household(user=user, db=db)).model_dump(mode="json")
+
+
+@mcp.tool()
+async def family_schedule(
+    ctx: Context, start: date | None = None, days: int = 7
+) -> list[dict[str, Any]]:
+    """The other household members' calendar events (read-only) from `start` (default
+    today) for `days` days (max 31)."""
+    async with _session(ctx) as (db, user):
+        day = start or date.today()
+        lo = datetime.combine(day, time.min, tzinfo=UTC)
+        hi = lo + timedelta(days=max(1, min(days, 31)))
+        out = await cal.partner_events(start=lo, end=hi, user=user, db=db)
+        return [p.model_dump(mode="json") for p in out]
+
+
+@mcp.tool()
+async def shopping_list(ctx: Context, include_bought: bool = False) -> dict[str, Any]:
+    """The shared shopping list: items to buy grouped by store (plus "Anywhere"), with
+    quantity and note; `include_bought` adds the bought ones."""
+    async with _session(ctx) as (db, user):
+        owner = await household_owner(db, user)
+        lst = await shop.get_list(owner=owner, db=db)
+        names = {st.id: st.name for st in lst.stores}
+        groups: dict[str, list[dict[str, Any]]] = {st.name: [] for st in lst.stores}
+        groups["Anywhere"] = []
+        bought = []
+        for i in lst.items:
+            d = {"id": i.id, "name": i.name, "qty": i.qty, "note": i.note}
+            if i.done:
+                bought.append(d)
+            else:
+                groups[names.get(i.store_id or -1, "Anywhere")].append(d)
+        out: dict[str, Any] = {"to_buy": {k: v for k, v in groups.items() if v}}
+        if include_bought:
+            out["bought"] = bought
+        return out
+
+
+@mcp.tool()
+async def add_shopping_items(
+    ctx: Context, items: list[str], store: str | None = None, qty: str | None = None
+) -> list[dict[str, Any]]:
+    """Add items to the shared shopping list, e.g. ["milk", "eggs"], at a store (Costco,
+    H-E-B, Target... by name) or anywhere. `qty` applies to every item ("2", "1 gal").
+    An item already on the list (or bought before) comes back instead of a duplicate."""
+    async with _session(ctx) as (db, user):
+        owner = await household_owner(db, user)
+        sid = await _store(db, owner, store)
+        out = []
+        for name in items:
+            if not name.strip():
+                continue
+            body = shop.ItemIn(name=name.strip()[:200], qty=qty, store_id=sid)
+            it = await shop.add_item(body=body, owner=owner, me=user, db=db)
+            out.append(_dump(it, shop.ItemOut))
+        return out
+
+
+@mcp.tool()
+async def update_shopping_item(
+    ctx: Context,
+    item_id: int,
+    bought: bool | None = None,
+    name: str | None = None,
+    qty: str | None = None,
+    note: str | None = None,
+    store: str | None = None,
+) -> dict[str, Any]:
+    """Mark an item bought (or back to buy), rename it, change quantity, note or store."""
+    async with _session(ctx) as (db, user):
+        owner = await household_owner(db, user)
+        fields: dict[str, Any] = {
+            k: v for k, v in {"name": name, "qty": qty, "note": note}.items() if v is not None
+        }
+        if bought is not None:
+            fields["done"] = bought
+        if store is not None:
+            fields["store_id"] = await _store(db, owner, store)
+        body = shop.ItemPatch.model_validate(fields)
+        it = await shop.update_item(item_id=item_id, body=body, owner=owner, db=db)
+        return _dump(it, shop.ItemOut)
+
+
+@mcp.tool()
+async def remove_shopping_item(ctx: Context, item_id: int) -> str:
+    async with _session(ctx) as (db, user):
+        await shop.delete_item(item_id=item_id, owner=await household_owner(db, user), db=db)
+        return "deleted"
+
+
+@mcp.tool()
+async def clear_bought_items(ctx: Context, store: str | None = None) -> str:
+    """Delete the bought items, of one store or all."""
+    async with _session(ctx) as (db, user):
+        owner = await household_owner(db, user)
+        body = shop.ClearIn(store_id=await _store(db, owner, store))
+        await shop.clear_bought(body=body, owner=owner, db=db)
+        return "cleared"
+
+
+@mcp.tool()
+async def add_shopping_store(ctx: Context, name: str, color: str = "blue") -> dict[str, Any]:
+    """Add a store to the shopping list (e.g. Walmart, Trader Joe's)."""
+    async with _session(ctx) as (db, user):
+        owner = await household_owner(db, user)
+        st = await shop.add_store(body=shop.StoreIn(name=name, color=color), owner=owner, db=db)
+        return _dump(st, shop.StoreOut)
 
 
 # ------------------------------------------------------------------ finance

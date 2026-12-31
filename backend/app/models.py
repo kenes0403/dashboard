@@ -29,11 +29,14 @@ from app.modules.interviews.models import CandidateProfile, InterviewProcess, In
 from app.modules.mcp.models import ApiToken
 from app.modules.prep.models import PrepProgress
 from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscription, Reminder
+from app.modules.shopping.models import ShoppingItem, ShoppingStore
 
 __all__ = [
     "Application",
     "ApiToken",
     "HouseholdMember",
+    "ShoppingItem",
+    "ShoppingStore",
     "AppSecret",
     "AvailabilityPrefs",
     "Reminder",

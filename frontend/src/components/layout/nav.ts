@@ -6,6 +6,7 @@ import {
   Flame,
   GraduationCap,
   ListTodo,
+  ShoppingCart,
   Wallet,
   Sun,
 } from "lucide-react";
@@ -20,6 +21,7 @@ export const NAV_GROUPS = [
       { to: "/tasks", label: "Projects", icon: ListTodo },
       { to: "/education", label: "Education", icon: BookOpenCheck },
       { to: "/finance", label: "Finance", icon: Wallet },
+      { to: "/shopping", label: "Shopping", icon: ShoppingCart },
     ],
   },
   {
@@ -31,3 +33,9 @@ export const NAV_GROUPS = [
     ],
   },
 ] as const;
+
+/** Nav key of a path, as stored in the person's hidden sections ("/prep" → "prep"). */
+export const sectionKey = (to: string) => to.replace(/^\//, "");
+
+/** Sections shared with the family (marked in the menu once there is more than one person). */
+export const SHARED_SECTIONS = new Set(["finance", "shopping", "calendar"]);

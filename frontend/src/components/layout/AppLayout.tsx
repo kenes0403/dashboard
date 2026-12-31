@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Bot,
+  LayoutList,
   Lock,
   LogOut,
   Menu,
@@ -31,17 +32,27 @@ import { cn } from "@/lib/utils";
 import { ClaudeConnectorDialog } from "@/components/layout/ClaudeConnectorDialog";
 import { AccountAvatar } from "@/components/layout/AccountSwitcher";
 import { FamilyDialog } from "@/components/layout/FamilyDialog";
+import { SectionsDialog } from "@/components/layout/SectionsDialog";
+import { useHousehold } from "@/api/household";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
 import { ProjectDock } from "@/components/layout/ProjectDock";
 import { useDockHidden } from "@/lib/useDockHidden";
 import { LoginPage } from "@/pages/LoginPage";
 
-import { NAV_GROUPS } from "./nav";
+import { NAV_GROUPS, SHARED_SECTIONS, sectionKey } from "./nav";
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const me = useMe();
+  const household = useHousehold();
+  const hidden = new Set(me.data?.hidden_sections ?? []);
+  const family = (household.data?.people.length ?? 0) > 1;
+  const groups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => !hidden.has(sectionKey(i.to))),
+  })).filter((g) => g.items.length > 0);
   return (
     <nav className="flex flex-col gap-6">
-      {NAV_GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-0.5">
           <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">
             {group.label}
@@ -56,6 +67,12 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Icon className="size-[18px] text-muted-foreground transition-colors group-hover:text-sidebar-foreground group-data-[status=active]:text-primary" />
               {label}
+              {family && SHARED_SECTIONS.has(sectionKey(to)) && (
+                <Users
+                  className="ml-auto size-3.5 text-muted-foreground/60"
+                  aria-label="shared with family"
+                />
+              )}
             </Link>
           ))}
         </div>
@@ -94,6 +111,7 @@ export function AppLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [familyOpen, setFamilyOpen] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   const accounts = useAccounts();
   const others = (accounts.data ?? []).filter((a) => !a.current);
   const accountSwitch = useAccountSwitch();
@@ -184,6 +202,9 @@ export function AppLayout() {
                   <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
                     <Bell /> Notifications
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setSectionsOpen(true)}>
+                    <LayoutList /> Sections
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setFamilyOpen(true)}>
                     <Users /> Family
                   </DropdownMenuItem>
@@ -218,6 +239,7 @@ export function AppLayout() {
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
       <ClaudeConnectorDialog open={claudeOpen} onOpenChange={setClaudeOpen} />
       <FamilyDialog open={familyOpen} onOpenChange={setFamilyOpen} />
+      <SectionsDialog open={sectionsOpen} onOpenChange={setSectionsOpen} />
       {accountSwitch.dialog}
     </>
   );

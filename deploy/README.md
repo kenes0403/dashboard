@@ -166,6 +166,8 @@ API отдаёт MCP-сервер (Streamable HTTP) по адресу `https://a
 
 Подключить claude.ai или телефон можно будет на этапе 2: для этого нужны публичный адрес (Tailscale Funnel) и OAuth.
 
+Каждый член семьи подключает своего Claude сам: под своим аккаунтом аватар → **Claude connector** → **New token**. Токен работает от его имени: свои разделы его, Finance и Shopping общие, `family_schedule` показывает календарь другого.
+
 ## Эксплуатация
 
 На ноутбуке, в каталоге `/opt/lifeos`, с переменными `export COMPOSE_FILE=docker-compose.yml:docker-compose.homelab.yml TS_IP=$(tailscale ip -4)`:

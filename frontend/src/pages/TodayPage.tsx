@@ -477,6 +477,9 @@ export function TodayPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const s = summary.data;
   const learn = useEducationStats(today).data;
+  // sections this person hid from their menu are left off Today too
+  const hidden = new Set(me.data?.hidden_sections ?? []);
+  const shows = (k: string) => !hidden.has(k);
 
   const first = (me.data?.name ?? "").split(" ")[0];
   const habitsLeft = s ? s.habits_due - s.habits_done : 0;
@@ -532,42 +535,50 @@ export function TodayPage() {
               </span>
             </div>
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-              <Stat
-                label="Habits"
-                value={s ? `${s.habits_done}/${s.habits_due}` : "—"}
-                sub={
-                  !s
-                    ? undefined
-                    : !s.habits_due
-                      ? "none today"
-                      : habitsLeft
-                        ? `${habitsLeft} left`
-                        : "all done"
-                }
-              />
-              <Stat
-                label="Metrics"
-                value={s ? `${s.metrics_logged}/${s.metrics_total}` : "—"}
-                sub="logged"
-              />
-              <Stat
-                label="Learning, week"
-                value={learn ? `+${Math.round(learn.percent_week)}%` : "—"}
-                sub={
-                  !learn
-                    ? undefined
-                    : learn.pages_week
-                      ? `${Math.round(learn.pages_week)} pages`
-                      : `${learn.study_days_week} study days`
-                }
-              />
-              <Stat
-                label="Due"
-                value={s ? s.tasks.length : "—"}
-                sub={
-                  overdue ? <span className="text-destructive">{overdue} overdue</span> : "tasks"
-                }
-              />
+              {shows("habits") && (
+                <Stat
+                  label="Habits"
+                  value={s ? `${s.habits_done}/${s.habits_due}` : "—"}
+                  sub={
+                    !s
+                      ? undefined
+                      : !s.habits_due
+                        ? "none today"
+                        : habitsLeft
+                          ? `${habitsLeft} left`
+                          : "all done"
+                  }
+                />
+              )}
+              {shows("habits") && (
+                <Stat
+                  label="Metrics"
+                  value={s ? `${s.metrics_logged}/${s.metrics_total}` : "—"}
+                  sub="logged"
+                />
+              )}
+              {shows("education") && (
+                <Stat
+                  label="Learning, week"
+                  value={learn ? `+${Math.round(learn.percent_week)}%` : "—"}
+                  sub={
+                    !learn
+                      ? undefined
+                      : learn.pages_week
+                        ? `${Math.round(learn.pages_week)} pages`
+                        : `${learn.study_days_week} study days`
+                  }
+                />
+              )}
+              {shows("tasks") && (
+                <Stat
+                  label="Due"
+                  value={s ? s.tasks.length : "—"}
+                  sub={
+                    overdue ? <span className="text-destructive">{overdue} overdue</span> : "tasks"
+                  }
+                />
+              )}
             </div>
           </div>
         </div>
@@ -575,13 +586,15 @@ export function TodayPage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Agenda onNew={newEvent} onOpen={(e) => setDraft({ mode: "edit", event: e })} />
-          <Learning />
+          {shows("calendar") && (
+            <Agenda onNew={newEvent} onOpen={(e) => setDraft({ mode: "edit", event: e })} />
+          )}
+          {shows("education") && <Learning />}
         </div>
         <div className="flex flex-col gap-5">
-          <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />
-          <Habits />
-          <Metrics />
+          {shows("tasks") && <FocusTasks dueTasks={s?.tasks ?? []} doing={s?.doing ?? []} />}
+          {shows("habits") && <Habits />}
+          {shows("habits") && <Metrics />}
         </div>
       </div>
 

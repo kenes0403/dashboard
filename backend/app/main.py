@@ -26,6 +26,7 @@ from app.modules.mcp.tokens import router as tokens_router
 from app.modules.prep.router import router as prep_router
 from app.modules.push.reminders import router as reminders_router
 from app.modules.push.router import router as push_router
+from app.modules.shopping.router import router as shopping_router
 from app.modules.system.router import router as system_router
 from app.tasks import task_app
 
@@ -69,6 +70,7 @@ for r in (
     push_router,
     tokens_router,
     household_router,
+    shopping_router,
 ):
     app.include_router(r, dependencies=[Depends(current_user)])
 
