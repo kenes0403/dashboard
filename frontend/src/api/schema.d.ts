@@ -47,8 +47,92 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
+        /**
+         * Logout
+         * @description Sign the current account out of this device; other remembered accounts stay.
+         */
         post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock
+         * @description Back to the account picker without forgetting anyone: hand the device over.
+         */
+        post: operations["lock_auth_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts
+         * @description Accounts remembered on this device, for switching without signing in to Google again.
+         *     Works signed out too (the sign-in screen lists them).
+         */
+        get: operations["accounts_auth_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch
+         * @description Switch to another account remembered on this device; asks its PIN if it has one.
+         */
+        post: operations["switch_auth_switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Pin
+         * @description Set (4–8 digits) or remove the PIN asked when someone switches to this account.
+         */
+        put: operations["set_pin_auth_pin_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1500,6 +1584,26 @@ export interface paths {
         patch: operations["update_event_calendar_events__event_id__patch"];
         trace?: never;
     };
+    "/calendar/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Partner Events
+         * @description The other household members' events in the range, to look at (not to change).
+         */
+        get: operations["partner_events_calendar_partners_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/availability": {
         parameters: {
             query?: never;
@@ -1751,6 +1855,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Household */
+        get: operations["get_household_household_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/household/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Member */
+        post: operations["add_member_household_members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/household/members/{email}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Takes away their access; their own data stays in case they're added back.
+         */
+        delete: operations["remove_member_household_members__email__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1772,6 +1930,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Account */
+        Account: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string | null;
+            /** Picture Url */
+            picture_url: string | null;
+            /** Current */
+            current: boolean;
+            /** Has Pin */
+            has_pin: boolean;
+        };
         /** ActivityDay */
         ActivityDay: {
             /**
@@ -2474,6 +2647,8 @@ export interface components {
             notes: string | null;
             /** Subscription Id */
             subscription_id: number | null;
+            /** Added By Id */
+            added_by_id: number | null;
             /**
              * Created At
              * Format: date-time
@@ -2640,6 +2815,15 @@ export interface components {
             /** Medals */
             medals: components["schemas"]["Medal"][];
         };
+        /** Household */
+        Household: {
+            /** People */
+            people: components["schemas"]["Person"][];
+            /** Is Owner */
+            is_owner: boolean;
+            /** Shared */
+            shared: string[];
+        };
         /** ImportIn */
         ImportIn: {
             /** Csv */
@@ -2702,6 +2886,8 @@ export interface components {
             name: string | null;
             /** Picture Url */
             picture_url: string | null;
+            /** Has Pin */
+            has_pin: boolean;
         };
         /**
          * Medal
@@ -2724,6 +2910,11 @@ export interface components {
             value: number;
             /** Next Goal */
             next_goal: number | null;
+        };
+        /** MemberIn */
+        MemberIn: {
+            /** Email */
+            email: string;
         };
         /** MetricIn */
         MetricIn: {
@@ -2839,6 +3030,17 @@ export interface components {
             expense: components["schemas"]["ExpenseOut"];
             subscription: components["schemas"]["RecurringOut"];
         };
+        /** PartnerCalendar */
+        PartnerCalendar: {
+            /** User Id */
+            user_id: number;
+            /** Name */
+            name: string | null;
+            /** Email */
+            email: string;
+            /** Events */
+            events: components["schemas"]["CalEventOut"][];
+        };
         /** PathIn */
         PathIn: {
             /** Name */
@@ -2876,6 +3078,26 @@ export interface components {
             description?: string | null;
             /** Color */
             color?: string | null;
+        };
+        /** Person */
+        Person: {
+            /** Id */
+            id: number | null;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string | null;
+            /** Picture Url */
+            picture_url: string | null;
+            /** Owner */
+            owner: boolean;
+            /** Me */
+            me: boolean;
+        };
+        /** PinIn */
+        PinIn: {
+            /** Pin */
+            pin?: string | null;
         };
         /** PlanIn */
         PlanIn: {
@@ -3776,6 +3998,13 @@ export interface components {
             /** Upcoming */
             upcoming: components["schemas"]["RecurringOut"][];
         };
+        /** SwitchIn */
+        SwitchIn: {
+            /** User Id */
+            user_id: number;
+            /** Pin */
+            pin?: string | null;
+        };
         /** SyncStatus */
         SyncStatus: {
             /** Connected */
@@ -4095,6 +4324,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    lock_auth_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_auth_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+        };
+    };
+    switch_auth_switch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_pin_auth_pin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -7584,6 +7913,38 @@ export interface operations {
             };
         };
     };
+    partner_events_calendar_partners_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerCalendar"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     availability_calendar_availability_get: {
         parameters: {
             query: {
@@ -8147,6 +8508,88 @@ export interface operations {
             header?: never;
             path: {
                 token_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_household_household_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+        };
+    };
+    add_member_household_members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_household_members__email__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                email: string;
             };
             cookie?: never;
         };

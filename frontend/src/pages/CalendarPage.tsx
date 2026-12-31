@@ -39,7 +39,8 @@ import {
   useSyncStatus,
   useUpdateEvent,
 } from "@/api/calendar";
-import type { GEvent, Routine } from "@/api/client";
+import type { GCalendar, GEvent, Routine } from "@/api/client";
+import { firstName, useHousehold, usePartnerEvents, type PartnerCalendar } from "@/api/household";
 import { AvailabilityDialog, type AvailabilityTab } from "@/components/calendar/AvailabilityDialog";
 import { EventDialog, type Draft } from "@/components/calendar/EventDialog";
 import { onDay } from "@/components/calendar/eventUtils";
@@ -73,6 +74,26 @@ const toMin = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;
 };
+
+const PARTNERS_KEY = "lifeos.calendar.partners";
+const PARTNER_COLOR = "magenta";
+const partnerCal = (uid: number) => `partner:${uid}`;
+const isPartner = (e: GEvent) => e.calendar_id.startsWith("partner:");
+
+/** The family's events, read-only, labelled with whose they are. */
+function partnerEvents(data: PartnerCalendar[] | undefined): GEvent[] {
+  return (data ?? []).flatMap((pc) =>
+    pc.events.map((ev) => ({
+      ...ev,
+      id: 1_000_000_000 + pc.user_id * 10_000_000 + ev.id,
+      calendar_id: partnerCal(pc.user_id),
+      title: `${firstName(pc)}: ${ev.title}`,
+      color: PARTNER_COLOR,
+      editable: false,
+      meet_url: null,
+    })),
+  );
+}
 
 /** Weekly routines as read-only events on the given days (id = -routine id). */
 function routineEvents(routines: Routine[], days: Date[]): GEvent[] {
@@ -165,7 +186,15 @@ function SyncPill() {
   );
 }
 
-function CalendarsPopover() {
+function CalendarsPopover({
+  partners,
+  showPartners,
+  onShowPartners,
+}: {
+  partners: { user_id: number; name: string }[];
+  showPartners: boolean;
+  onShowPartners: (v: boolean) => void;
+}) {
   const cals = useCalendars();
   const select = useSelectCalendars();
   const google = (cals.data ?? []).filter((c) => c.google);
@@ -210,6 +239,27 @@ function CalendarsPopover() {
               </span>
             </label>
           ))}
+          {partners.length > 0 && (
+            <>
+              <p className="mt-1 text-xs font-medium text-muted-foreground">Family</p>
+              <label className="flex min-w-0 cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={showPartners}
+                  onCheckedChange={(v) => onShowPartners(v === true)}
+                  style={
+                    showPartners
+                      ? {
+                          background: calColor(PARTNER_COLOR),
+                          borderColor: calColor(PARTNER_COLOR),
+                        }
+                      : { borderColor: calColor(PARTNER_COLOR) }
+                  }
+                />
+                <span className="truncate">{partners.map((p) => p.name).join(", ")}</span>
+                <span className="ml-auto text-xs text-muted-foreground">view only</span>
+              </label>
+            </>
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -380,6 +430,26 @@ export function CalendarPage() {
   const start = days[0].toISOString();
   const end = addDays(days[days.length - 1], 1).toISOString();
   const events = useEvents(start, end);
+  const household = useHousehold();
+  const hasPartners = (household.data?.people.length ?? 0) > 1;
+  const [showPartners, setShowPartnersState] = useState(
+    () => localStorage.getItem(PARTNERS_KEY) !== "off",
+  );
+  const setShowPartners = (v: boolean) => {
+    setShowPartnersState(v);
+    localStorage.setItem(PARTNERS_KEY, v ? "on" : "off");
+  };
+  const partnerQ = usePartnerEvents(start, end, hasPartners);
+  const partnerList = useMemo(() => partnerQ.data ?? [], [partnerQ.data]);
+  const partnerCals: GCalendar[] = partnerList.map((pc) => ({
+    id: partnerCal(pc.user_id),
+    name: `${firstName(pc)}'s calendar`,
+    color: PARTNER_COLOR,
+    primary: false,
+    writable: false,
+    shown: true,
+    google: false,
+  }));
 
   const step = (dir: 1 | -1) =>
     setAnchor((a) =>
@@ -422,7 +492,10 @@ export function CalendarPage() {
           ? format(days[0], "MMMM yyyy")
           : `${format(days[0], "MMM")} – ${format(days[6], "MMM yyyy")}`
         : format(anchor, "EEEE, MMMM d");
-  const list = useMemo(() => events.data ?? [], [events.data]);
+  const list = useMemo(
+    () => [...(events.data ?? []), ...(showPartners ? partnerEvents(partnerList) : [])],
+    [events.data, partnerList, showPartners],
+  );
   const p = prefs.data;
   const work = p
     ? {
@@ -521,7 +594,11 @@ export function CalendarPage() {
             Month
           </ToggleGroupItem>
         </ToggleGroup>
-        <CalendarsPopover />
+        <CalendarsPopover
+          partners={partnerList.map((pc) => ({ user_id: pc.user_id, name: firstName(pc) }))}
+          showPartners={showPartners}
+          onShowPartners={setShowPartners}
+        />
         <Button variant="outline" className="max-sm:px-2.5" onClick={() => openAvail("share")}>
           <CalendarCheck /> <span className="hidden sm:inline">Availability</span>
         </Button>
@@ -585,7 +662,11 @@ export function CalendarPage() {
         <EventDialog
           key={draft.mode === "edit" ? draft.event.id : "new"}
           draft={draft}
-          calendars={cals.data}
+          calendars={
+            draft.mode === "edit" && isPartner(draft.event)
+              ? [...cals.data, ...partnerCals]
+              : cals.data
+          }
           onClose={() => setDraft(null)}
         />
       )}

@@ -20,7 +20,9 @@ export class ApiError extends Error {
 // Surface failed mutations as toasts; 401 is handled by the auth gate instead.
 const errors: Middleware = {
   async onResponse({ request, response }) {
-    if (!response.ok && response.status !== 401 && request.method !== "GET") {
+    // the PIN prompt shows its own errors
+    const quiet = request.url.endsWith("/auth/switch");
+    if (!response.ok && response.status !== 401 && request.method !== "GET" && !quiet) {
       const body = await response
         .clone()
         .json()
@@ -45,7 +47,7 @@ export function unwrap<T>(res: { data?: T; error?: unknown; response: Response }
   return res.data as T;
 }
 
-type S = components["schemas"];
+export type S = components["schemas"];
 export type Me = S["Me"];
 export type Metric = S["MetricOut"];
 export type MetricIn = S["MetricIn"];

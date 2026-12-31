@@ -7,6 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
 
 from app.auth.deps import current_user
+from app.auth.household import router as household_router
 from app.auth.router import router as auth_router
 from app.config import settings
 from app.db import engine
@@ -67,6 +68,7 @@ for r in (
     reminders_router,
     push_router,
     tokens_router,
+    household_router,
 ):
     app.include_router(r, dependencies=[Depends(current_user)])
 

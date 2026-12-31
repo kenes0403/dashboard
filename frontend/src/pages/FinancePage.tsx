@@ -15,6 +15,7 @@ import { useState, type ReactNode } from "react";
 
 import type { Currency, EntryKind, Expense, Recurring } from "@/api/client";
 import { useExpenses, usePayRecurring, useRecurring, useSummary } from "@/api/finance";
+import { firstName, useHousehold, usePeople } from "@/api/household";
 import { EmptyState, PageHeader } from "@/components/common";
 import { CategoryBars, INCOME_COLOR, MonthsChart, SPENT_COLOR } from "@/components/finance/Charts";
 import { Converter } from "@/components/finance/Controls";
@@ -139,7 +140,7 @@ function change(now: number, before: number, prev: string): string | null {
 
 // ------------------------------------------------------------------ rows
 
-function EntryRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
+function EntryRow({ e, by, onOpen }: { e: Expense; by?: string; onOpen: () => void }) {
   const c = categoryOf(e.category);
   const income = e.kind === "income";
   return (
@@ -166,6 +167,7 @@ function EntryRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
             <span className="truncate">
               {income ? "Income · " : ""}
               {c.label}
+              {by && ` · ${by}`}
             </span>
           </span>
         </span>
@@ -242,6 +244,14 @@ function RecurringRow({ r, onOpen }: { r: Recurring; onOpen: () => void }) {
 type EntryFilter = "all" | EntryKind;
 
 export function FinancePage() {
+  const household = useHousehold();
+  const people = usePeople();
+  const partners = (household.data?.people ?? []).filter((p) => !p.me);
+  // who logged an entry, shown only once more than one person uses the wallet
+  const addedBy = (id: number | null) => {
+    const p = id === null ? undefined : people.get(id);
+    return partners.length && p ? (p.me ? "you" : firstName(p)) : undefined;
+  };
   const [wallet, setWallet] = useWallet();
   const [month, setMonth] = useState(thisMonth);
   const [filter, setFilter] = useState<EntryFilter>("all");
@@ -273,7 +283,11 @@ export function FinancePage() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <PageHeader
         title="Finance"
-        description="Two separate wallets, dollars and tenge: each shows only its own money, nothing is converted."
+        description={
+          partners.length
+            ? `Shared with ${partners.map(firstName).join(", ")}. Two separate wallets, dollars and tenge, nothing is converted.`
+            : "Two separate wallets, dollars and tenge: each shows only its own money, nothing is converted."
+        }
         actions={
           <>
             <Button variant="outline" onClick={() => setRecurringDlg({})}>
@@ -485,7 +499,12 @@ export function FinancePage() {
                   </div>
                   <ul className="grid">
                     {list.map((e) => (
-                      <EntryRow key={e.id} e={e} onOpen={() => setEntryDlg({ item: e })} />
+                      <EntryRow
+                        key={e.id}
+                        e={e}
+                        by={addedBy(e.added_by_id)}
+                        onOpen={() => setEntryDlg({ item: e })}
+                      />
                     ))}
                   </ul>
                 </div>

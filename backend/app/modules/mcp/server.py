@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.auth.deps import household_owner, is_allowed
 from app.auth.models import User
-from app.config import settings
 from app.db import SessionLocal
 from app.modules.applications import router as apps
 from app.modules.calendar import availability as avail
@@ -706,7 +706,12 @@ async def add_expense(
             )
         except ValueError as e:
             raise ToolError(str(e)) from e
-        return _dump(await fin.create_expense(body=body, user=user, db=db), fin.ExpenseOut)
+        return _dump(
+            await fin.create_expense(
+                body=body, user=await household_owner(db, user), me=user, db=db
+            ),
+            fin.ExpenseOut,
+        )
 
 
 @mcp.tool()
@@ -720,7 +725,7 @@ async def list_expenses(
             month=month or date.today().strftime("%Y-%m"),
             currency=currency,
             kind=None,
-            user=user,
+            user=await household_owner(db, user),
             db=db,
         )
         return [_dump(e, fin.ExpenseOut) for e in rows]
@@ -735,7 +740,9 @@ async def finance_summary(
     currency and those due in the next 14 days, plus today's USD→KZT rate. Call it once
     per currency for the full picture."""
     async with _session(ctx) as (db, user):
-        out = await fin.summary(month=month, currency=currency, user=user, db=db)
+        out = await fin.summary(
+            month=month, currency=currency, user=await household_owner(db, user), db=db
+        )
         return out.model_dump(mode="json")
 
 
@@ -743,7 +750,7 @@ async def finance_summary(
 async def list_recurring_payments(ctx: Context) -> list[dict[str, Any]]:
     """Subscriptions, rent and other recurring payments with amount, period and next due."""
     async with _session(ctx) as (db, user):
-        rows = await fin.list_subscriptions(user=user, db=db)
+        rows = await fin.list_subscriptions(user=await household_owner(db, user), db=db)
         return [r.model_dump(mode="json") for r in rows]
 
 
@@ -770,7 +777,7 @@ async def add_recurring_payment(
             )
         except ValueError as e:
             raise ToolError(str(e)) from e
-        out = await fin.create_subscription(body=body, user=user, db=db)
+        out = await fin.create_subscription(body=body, user=await household_owner(db, user), db=db)
         return out.model_dump(mode="json")
 
 
@@ -955,8 +962,9 @@ async def _user_for(token: str) -> int | None:
         if row is None:
             return None
         user = await db.get(User, row.user_id)
-        # Same allowlist as the cookie login: changing ALLOWED_EMAIL revokes every token
-        if user is None or user.email != settings.allowed_email.lower():
+        # Same allowlist as the cookie login: changing ALLOWED_EMAIL or removing a household
+        # member revokes their tokens
+        if user is None or not await is_allowed(db, user.email):
             return None
         now = datetime.now(UTC)
         if row.last_used_at is None or (now - row.last_used_at).total_seconds() > 60:
