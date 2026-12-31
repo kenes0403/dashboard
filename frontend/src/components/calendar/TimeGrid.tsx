@@ -70,6 +70,7 @@ function EventBlock({
   const { ev, startMin, endMin, col, cols } = seg;
   const c = calColor(ev.color);
   const routine = ev.calendar_id === "routine";
+  const partner = ev.calendar_id.startsWith("partner:");
   const height = Math.max((endMin - startMin) * px - 2, 16);
   const s = parseISO(ev.start);
   const en = parseISO(ev.end);
@@ -92,11 +93,17 @@ function EventBlock({
         height,
         left: `calc(${(col / cols) * 100}% + 2px)`,
         width: `calc(${100 / cols}% - 4px)`,
-        background: routine
-          ? `repeating-linear-gradient(135deg, color-mix(in oklab, ${c} 16%, var(--card)) 0 6px, color-mix(in oklab, ${c} 8%, var(--card)) 6px 12px)`
-          : `color-mix(in oklab, ${c} 18%, var(--card))`,
+        background: partner
+          ? `color-mix(in oklab, ${c} 8%, var(--card))`
+          : routine
+            ? `repeating-linear-gradient(135deg, color-mix(in oklab, ${c} 16%, var(--card)) 0 6px, color-mix(in oklab, ${c} 8%, var(--card)) 6px 12px)`
+            : `color-mix(in oklab, ${c} 18%, var(--card))`,
         borderLeftColor: c,
         borderLeftStyle: routine ? "dashed" : "solid",
+        ...(partner && {
+          outline: `1px dashed color-mix(in oklab, ${c} 55%, transparent)`,
+          outlineOffset: -1,
+        }),
       }}
     >
       <div className="flex items-start gap-1">

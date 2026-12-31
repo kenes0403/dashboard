@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.deps import SESSION_USER_KEY, current_user, get_or_create_user
+from app.auth.deps import SESSION_USER_KEY, current_user, get_or_create_user, is_allowed
 from app.auth.models import User
 from app.config import settings
 from app.db import get_session
@@ -49,7 +49,7 @@ async def callback(request: Request, db: AsyncSession = Depends(get_session)):
 
     info = token.get("userinfo") or {}
     email = (info.get("email") or "").lower()
-    if not info.get("email_verified") or email != settings.allowed_email.lower():
+    if not info.get("email_verified") or not await is_allowed(db, email):
         raise HTTPException(403, "This Google account is not allowed")
 
     user = await get_or_create_user(db, email)

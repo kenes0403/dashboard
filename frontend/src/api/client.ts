@@ -45,7 +45,7 @@ export function unwrap<T>(res: { data?: T; error?: unknown; response: Response }
   return res.data as T;
 }
 
-type S = components["schemas"];
+export type S = components["schemas"];
 export type Me = S["Me"];
 export type Metric = S["MetricOut"];
 export type MetricIn = S["MetricIn"];

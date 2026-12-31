@@ -1,6 +1,6 @@
 """Import every model module here so Alembic autogenerate sees the full metadata."""
 
-from app.auth.models import User
+from app.auth.models import HouseholdMember, User
 from app.db import Base
 from app.modules.applications.models import Application
 from app.modules.calendar.models import AvailabilityPrefs, CalendarEvent, Routine
@@ -33,6 +33,7 @@ from app.modules.push.models import AppSecret, PushPrefs, PushSent, PushSubscrip
 __all__ = [
     "Application",
     "ApiToken",
+    "HouseholdMember",
     "AppSecret",
     "AvailabilityPrefs",
     "Reminder",

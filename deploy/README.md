@@ -137,6 +137,13 @@ echo <token> | docker login ghcr.io -u <github-user> --password-stdin
 
 Сайт становится доступен любому устройству в домашней сети, но без входа через ваш Google-аккаунт (`ALLOWED_EMAIL`) данные никто не увидит.
 
+## Доступ для семьи
+
+1. В приложении: аватар → **Family** → введите Google-email члена семьи → **Add**.
+2. Google: если OAuth-приложение в Google Cloud Console в режиме **Testing**, добавьте этот email в **OAuth consent screen → Test users**, иначе Google не пустит его на вход (и к подключению Google Calendar).
+3. Tailscale: в admin console → **Users** → **Invite users** пригласите его в tailnet; на его устройстве установите Tailscale и войдите. В политике выше правило `autogroup:member` даёт и SSH-порт 2222, поэтому лучше сузить: для себя оставьте `"src": ["you@example.com"]` с портами `443, 80, 2222`, а для члена семьи добавьте `{ "src": ["partner@example.com"], "dst": ["tag:homelab"], "ip": ["443", "80"] }`.
+4. Он открывает `https://app.<домен>` и входит своим Google-аккаунтом. Finance общий, календари видны друг другу, остальное у каждого своё.
+
 ## Claude connector (MCP)
 
 API отдаёт MCP-сервер (Streamable HTTP) по адресу `https://app.kenessary.com/api/mcp`. Через него Claude читает и меняет проекты и задачи, быстрые to-do, отклики и карточки интервью. Сервер доступен там же, где и само приложение: в tailnet и в домашней сети.

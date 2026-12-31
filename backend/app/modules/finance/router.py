@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.deps import current_user
+from app.auth.deps import current_user, shared_user
 from app.auth.models import User
 from app.db import get_session
 from app.modules.finance import rates
@@ -101,6 +101,7 @@ class ExpenseOut(BaseModel):
     spent_on: date
     notes: str | None
     subscription_id: int | None
+    added_by_id: int | None
     created_at: datetime
 
 
@@ -240,7 +241,7 @@ async def _sub(db: AsyncSession, sid: int, user: User) -> Subscription:
 @router.get("/rate", response_model=RateOut)
 async def get_rate(
     day: date | None = None,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> rates.Rate:
     """USD → KZT (National Bank of Kazakhstan), for `day` or today."""
@@ -249,7 +250,7 @@ async def get_rate(
 
 @router.put("/rate", response_model=RateOut)
 async def set_rate(
-    body: RateIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    body: RateIn, user: User = Depends(shared_user), db: AsyncSession = Depends(get_session)
 ) -> rates.Rate:
     """Override today's rate by hand (e.g. the rate your bank actually gave you)."""
     today = date.today()
@@ -260,7 +261,7 @@ async def set_rate(
 
 @router.delete("/rate", response_model=RateOut)
 async def reset_rate(
-    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    user: User = Depends(shared_user), db: AsyncSession = Depends(get_session)
 ) -> rates.Rate:
     """Drop today's manual rate and go back to the official one."""
     row = await db.get(FxRate, date.today())
@@ -279,7 +280,7 @@ async def list_expenses(
     month: str | None = Query(default=None, description="YYYY-MM; default: every entry"),
     currency: Currency | None = None,
     kind: Kind | None = None,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[Expense]:
     """Expenses and income (`kind`), newest first."""
@@ -297,11 +298,19 @@ async def list_expenses(
 
 @router.post("/expenses", response_model=ExpenseOut, status_code=201)
 async def create_expense(
-    body: ExpenseIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    body: ExpenseIn,
+    user: User = Depends(shared_user),
+    me: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
 ) -> Expense:
     day = body.spent_on or date.today()
     rate = await rates.rate_for(db, day)
-    e = Expense(user_id=user.id, rate=rate.usd_kzt, **body.model_dump() | {"spent_on": day})
+    e = Expense(
+        user_id=user.id,
+        added_by_id=me.id,
+        rate=rate.usd_kzt,
+        **body.model_dump() | {"spent_on": day},
+    )
     db.add(e)
     await db.commit()
     await db.refresh(e)
@@ -312,7 +321,7 @@ async def create_expense(
 async def update_expense(
     eid: int,
     body: ExpensePatch,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> Expense:
     e = await _expense(db, eid, user)
@@ -329,7 +338,7 @@ async def update_expense(
 
 @router.delete("/expenses/{eid}", status_code=204)
 async def delete_expense(
-    eid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    eid: int, user: User = Depends(shared_user), db: AsyncSession = Depends(get_session)
 ) -> Response:
     await db.delete(await _expense(db, eid, user))
     await db.commit()
@@ -341,7 +350,7 @@ async def delete_expense(
 
 @router.get("/subscriptions", response_model=list[RecurringOut])
 async def list_subscriptions(
-    user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    user: User = Depends(shared_user), db: AsyncSession = Depends(get_session)
 ) -> list[RecurringOut]:
     rows = await db.scalars(
         select(Subscription)
@@ -354,7 +363,7 @@ async def list_subscriptions(
 @router.post("/subscriptions", response_model=RecurringOut, status_code=201)
 async def create_subscription(
     body: RecurringIn,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> RecurringOut:
     s = Subscription(user_id=user.id, **body.model_dump())
@@ -368,7 +377,7 @@ async def create_subscription(
 async def update_subscription(
     sid: int,
     body: RecurringPatch,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> RecurringOut:
     s = await _sub(db, sid, user)
@@ -382,7 +391,7 @@ async def update_subscription(
 
 @router.delete("/subscriptions/{sid}", status_code=204)
 async def delete_subscription(
-    sid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+    sid: int, user: User = Depends(shared_user), db: AsyncSession = Depends(get_session)
 ) -> Response:
     """Deletes the recurring payment; expenses already logged for it stay."""
     await db.delete(await _sub(db, sid, user))
@@ -394,7 +403,8 @@ async def delete_subscription(
 async def pay_subscription(
     sid: int,
     day: date | None = None,
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
+    me: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> PaidOut:
     """Log this period's payment as an expense (on `day`, default today) and move the due
@@ -404,6 +414,7 @@ async def pay_subscription(
     rate = await rates.rate_for(db, paid)
     e = Expense(
         user_id=user.id,
+        added_by_id=me.id,
         title=s.name,
         amount=s.amount,
         currency=s.currency,
@@ -427,7 +438,7 @@ async def pay_subscription(
 async def summary(
     month: str | None = Query(default=None, description="YYYY-MM; default this month"),
     currency: Currency = "KZT",
-    user: User = Depends(current_user),
+    user: User = Depends(shared_user),
     db: AsyncSession = Depends(get_session),
 ) -> Summary:
     """The `currency` wallet for a month: income, spending, balance, by category,

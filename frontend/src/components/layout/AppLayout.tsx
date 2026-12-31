@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Bell, Bot, LogOut, Menu, Sparkles } from "lucide-react";
+import { Bell, Bot, LogOut, Menu, Sparkles, Users } from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -18,6 +18,7 @@ import { UnauthorizedError } from "@/api/client";
 import { useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { ClaudeConnectorDialog } from "@/components/layout/ClaudeConnectorDialog";
+import { FamilyDialog } from "@/components/layout/FamilyDialog";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
 import { ProjectDock } from "@/components/layout/ProjectDock";
 import { useDockHidden } from "@/lib/useDockHidden";
@@ -80,6 +81,7 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
+  const [familyOpen, setFamilyOpen] = useState(false);
   // boards use the whole screen width
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const wide = isWide(pathname);
@@ -153,6 +155,9 @@ export function AppLayout() {
                   <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
                     <Bell /> Notifications
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setFamilyOpen(true)}>
+                    <Users /> Family
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setClaudeOpen(true)}>
                     <Bot /> Claude connector
                   </DropdownMenuItem>
@@ -180,6 +185,7 @@ export function AppLayout() {
       <ProjectDock hidden={dockHidden} onHide={setDockHidden} />
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
       <ClaudeConnectorDialog open={claudeOpen} onOpenChange={setClaudeOpen} />
+      <FamilyDialog open={familyOpen} onOpenChange={setFamilyOpen} />
     </>
   );
 }

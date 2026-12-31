@@ -32,6 +32,8 @@ class Expense(TimestampMixin, Base):
     subscription_id: Mapped[int | None] = mapped_column(
         ForeignKey("subscriptions.id", ondelete="SET NULL")
     )
+    # who logged it: Finance is shared by the household, user_id is the owner's
+    added_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class Subscription(TimestampMixin, Base):

@@ -443,3 +443,30 @@ async def delete_event(
         await db.delete(ev)
         await db.commit()
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ household
+
+
+class PartnerCalendar(BaseModel):
+    user_id: int
+    name: str | None
+    email: str
+    events: list[CalEventOut]
+
+
+@router.get("/partners", response_model=list[PartnerCalendar])
+async def partner_events(
+    start: datetime,
+    end: datetime,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> list[PartnerCalendar]:
+    """The other household members' events in the range, to look at (not to change)."""
+    from app.auth.household import partners
+
+    out = []
+    for p in await partners(db, user):
+        evs = await events(start=start, end=end, user=p, db=db)
+        out.append(PartnerCalendar(user_id=p.id, name=p.name, email=p.email, events=evs))
+    return out

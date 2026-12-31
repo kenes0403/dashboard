@@ -108,6 +108,13 @@
 - `fx_rates(day, usd_kzt, source)`: курс для конвертера. Порядок: сохранённый (ручной всегда главнее) → RSS Нацбанка РК → open.er-api.com → последний известный → 500. Повтор не чаще раза в 15 минут; worker обновляет каждые 3 часа (`finance.rate`).
 - `GET /finance/summary?month=&currency=`: один кошелёк за месяц — доходы, расходы, остаток, сравнение с прошлым месяцем, по категориям (расходы и доходы отдельно), 6 месяцев, регулярные платежи в этой валюте и платежи на 14 дней.
 
+### Семья (household)
+- Владелец: аккаунт `ALLOWED_EMAIL`. В меню аккаунта → **Family** он добавляет email члена семьи (`household_members(id, owner_id, email)`); тот входит своим Google-аккаунтом и получает отдельного пользователя со своими данными. Проверка доступа (`is_allowed` в `auth/deps.py`) идёт на каждом запросе, при входе и для MCP-токенов: удалённый участник сразу теряет доступ, его данные остаются.
+- **Finance общий**: зависимость `shared_user` подставляет владельца, так что все записи и подписки лежат под его `user_id`; `expenses.added_by_id` хранит, кто добавил запись (показывается, когда в семье больше одного человека).
+- **Календарь**: `GET /calendar/partners` отдаёт события остальных членов семьи только для чтения; в Calendar они показаны пунктиром с именем, переключатель в меню календарей.
+- Всё остальное (привычки, проекты, Education, Applications, Interviews, уведомления, токены MCP) у каждого своё.
+- API: `GET /household`, `POST /household/members` (только владелец), `DELETE /household/members/{email}`. Миграция 0036.
+
 ### Сертификаты (Education → Certifications)
 - `cert_paths(id, name, description, color, position)`: роадмап из экзаменов по порядку (Kubestronaut, AWS, свои).
 - `certifications(id, path_id, name, code, issuer, color, image_url, status[planned|preparing|passed], position, target_date, passed_on, expires_on, valid_months, credential_id, credential_url, notes)`. Состояние считается по датам: active, expiring (≤ 90 дней), expired. Если указан срок действия и не указана дата окончания, она считается от даты сдачи.
