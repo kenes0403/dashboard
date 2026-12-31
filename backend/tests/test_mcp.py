@@ -252,3 +252,59 @@ async def test_tools_certifications(client):
             await db.execute(delete(Certification))
             await db.execute(delete(CertPath))
             await db.commit()
+
+
+async def test_tools_family_and_shopping(client):
+    from sqlalchemy import delete
+
+    from app.auth.models import HouseholdMember
+    from app.db import SessionLocal
+    from app.modules.mcp.server import session_manager_run
+    from app.modules.shopping.models import ShoppingItem, ShoppingStore
+
+    wife = {"x-dev-user": "wife@example.com"}
+    await client.post("/household/members", json={"email": "wife@example.com"})
+    try:
+        mine = (await client.post("/tokens", json={"name": "me"})).json()["token"]
+        hers = (await client.post("/tokens", headers=wife, json={"name": "her"})).json()["token"]
+        async with session_manager_run():
+            me, her = Mcp(client, mine), Mcp(client, hers)
+            fam = await her.call("family")
+            assert not fam["is_owner"] and len(fam["people"]) == 2
+            added = await her.call("add_shopping_items", items=["Milk", "Bread"], store="costco")
+            assert len(added) == 2
+            await me.call("add_shopping_items", items=["Apples"], qty="3 lb")
+            lst = await me.call("shopping_list")
+            assert lst["to_buy"] == {
+                "Costco": [
+                    {"id": added[0]["id"], "name": "Milk", "qty": None, "note": None},
+                    {"id": added[1]["id"], "name": "Bread", "qty": None, "note": None},
+                ],
+                "Anywhere": [
+                    {
+                        "id": lst["to_buy"]["Anywhere"][0]["id"],
+                        "name": "Apples",
+                        "qty": "3 lb",
+                        "note": None,
+                    }
+                ],
+            }
+            upd = await me.call("update_shopping_item", item_id=added[0]["id"], bought=True)
+            assert upd["done"] is True
+            moved = await me.call("update_shopping_item", item_id=added[1]["id"], store="Target")
+            assert moved["store_id"] != added[1]["store_id"]
+            assert "No store" in await me.error("add_shopping_items", items=["x"], store="Aldi")
+            st = await her.call("add_shopping_store", name="Aldi")
+            assert st["name"] == "Aldi"
+            await me.call("clear_bought_items")
+            lst = await her.call("shopping_list", include_bought=True)
+            assert lst["bought"] == []
+            await her.call("remove_shopping_item", item_id=added[1]["id"])
+            sched = await her.call("family_schedule", days=3)
+            assert [p["email"] for p in sched] == ["owner@example.com"]
+    finally:
+        async with SessionLocal() as db:
+            await db.execute(delete(ShoppingItem))
+            await db.execute(delete(ShoppingStore))
+            await db.execute(delete(HouseholdMember))
+            await db.commit()

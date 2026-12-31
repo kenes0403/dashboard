@@ -87,3 +87,18 @@ export function useSetPin() {
     },
   });
 }
+
+type Section = S["SectionsIn"]["hidden"][number];
+
+export function useSetSections() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (hidden: string[]) => {
+      const { data } = await api.PUT("/auth/sections", {
+        body: { hidden: hidden as Section[] },
+      });
+      return data;
+    },
+    onSuccess: (me) => me && qc.setQueryData(["me"], me),
+  });
+}

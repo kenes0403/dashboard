@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -36,6 +37,7 @@ class Me(BaseModel):
     name: str | None
     picture_url: str | None
     has_pin: bool
+    hidden_sections: list[str]
 
 
 @router.get("/login")
@@ -198,4 +200,32 @@ async def me(user: User = Depends(current_user)) -> Me:
         name=user.name,
         picture_url=user.picture_url,
         has_pin=user.pin_hash is not None,
+        hidden_sections=user.hidden_sections or [],
     )
+
+
+Section = Literal[
+    "calendar",
+    "habits",
+    "tasks",
+    "education",
+    "finance",
+    "shopping",
+    "applications",
+    "interviews",
+    "prep",
+]
+
+
+class SectionsIn(BaseModel):
+    hidden: list[Section] = Field(max_length=20)
+
+
+@router.put("/sections", response_model=Me)
+async def set_sections(
+    body: SectionsIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)
+) -> Me:
+    """Sections hidden from this person's menu (Today always stays)."""
+    user.hidden_sections = sorted(set(body.hidden))
+    await db.commit()
+    return await me(user=user)

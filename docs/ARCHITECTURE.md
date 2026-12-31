@@ -116,6 +116,14 @@
 - API: `GET /household`, `POST /household/members` (только владелец), `DELETE /household/members/{email}`. Миграция 0036.
 - **Один iPad на двоих**: подписанная cookie-сессия хранит `uid` и список `accounts`, вошедших на этом устройстве (до 5). `GET /auth/accounts` (работает и без входа: экран входа показывает «Who's using LifeOS?»), `POST /auth/switch` (переключиться без повторного входа в Google), `POST /auth/lock` (Switch user: к выбору аккаунта, никого не забывая), `POST /auth/logout` (убрать только текущий аккаунт с устройства). Необязательный PIN на аккаунт (`users.pin_hash`, scrypt с солью; `PUT /auth/pin`): спрашивается при переключении на него; после 5 неверных попыток пауза 5 минут. Google-вход всегда с выбором аккаунта (`prompt=select_account`). Миграция 0037.
 
+### Shopping (общий)
+- `shopping_stores(id, user_id, name, color, position)`: магазины; при первом открытии создаются Costco, H-E-B, Target. `shopping_items(id, user_id, store_id, name, qty, note, done, done_at, added_by_id)`. Всё под `user_id` владельца (зависимость `shared_user`), `added_by_id` показывает, кто добавил.
+- Купленное остаётся в «Bought» с кнопкой «Again», пока не нажать Clear. Добавление уже имеющегося названия возвращает старую запись, без дублей. Удаление магазина переносит его позиции в «Anywhere».
+- API `/shopping`: список, `POST/PATCH/DELETE items`, `POST clear`, `POST/PATCH/DELETE stores`. MCP: `shopping_list`, `add_shopping_items`, `update_shopping_item`, `remove_shopping_item`, `clear_bought_items`, `add_shopping_store`, а для семьи `family` и `family_schedule`. Миграция 0038.
+
+### Разделы в меню
+- `users.hidden_sections` (JSON): разделы, которые человек скрыл у себя (аватар → **Sections**); у других меню не меняется, данные не удаляются. Today всегда на месте, его карточки скрытых разделов тоже не показываются. `PUT /auth/sections`. Общие разделы помечены значком людей.
+
 ### Сертификаты (Education → Certifications)
 - `cert_paths(id, name, description, color, position)`: роадмап из экзаменов по порядку (Kubestronaut, AWS, свои).
 - `certifications(id, path_id, name, code, issuer, color, image_url, status[planned|preparing|passed], position, target_date, passed_on, expires_on, valid_months, credential_id, credential_url, notes)`. Состояние считается по датам: active, expiring (≤ 90 дней), expired. Если указан срок действия и не указана дата окончания, она считается от даты сдачи.
