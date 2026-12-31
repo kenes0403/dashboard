@@ -1,5 +1,15 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Bell, Bot, LogOut, Menu, Sparkles, Users } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Bell,
+  Bot,
+  Lock,
+  LogOut,
+  Menu,
+  Sparkles,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -15,9 +25,11 @@ import {
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UnauthorizedError } from "@/api/client";
-import { useLogout, useMe } from "@/lib/auth";
+import { accountName, useAccountSwitch } from "@/lib/accounts";
+import { LOGIN_URL, useAccounts, useLock, useLogout, useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { ClaudeConnectorDialog } from "@/components/layout/ClaudeConnectorDialog";
+import { AccountAvatar } from "@/components/layout/AccountSwitcher";
 import { FamilyDialog } from "@/components/layout/FamilyDialog";
 import { NotificationsDialog } from "@/components/layout/NotificationsDialog";
 import { ProjectDock } from "@/components/layout/ProjectDock";
@@ -82,6 +94,10 @@ export function AppLayout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
   const [familyOpen, setFamilyOpen] = useState(false);
+  const accounts = useAccounts();
+  const others = (accounts.data ?? []).filter((a) => !a.current);
+  const accountSwitch = useAccountSwitch();
+  const lock = useLock();
   // boards use the whole screen width
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const wide = isWide(pathname);
@@ -152,6 +168,19 @@ export function AppLayout() {
                     <div className="text-xs text-muted-foreground">{user.email}</div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {others.map((a) => (
+                    <DropdownMenuItem key={a.id} onSelect={() => accountSwitch.start(a)}>
+                      <AccountAvatar a={a} className="size-5" />
+                      <span className="min-w-0 flex-1 truncate">Switch to {accountName(a)}</span>
+                      {a.has_pin && <Lock className="text-muted-foreground" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuItem asChild>
+                    <a href={LOGIN_URL}>
+                      <UserPlus /> Add account
+                    </a>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => setNotifOpen(true)}>
                     <Bell /> Notifications
                   </DropdownMenuItem>
@@ -161,8 +190,11 @@ export function AppLayout() {
                   <DropdownMenuItem onSelect={() => setClaudeOpen(true)}>
                     <Bot /> Claude connector
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => lock.mutate()}>
+                    <ArrowLeftRight /> Switch user
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => logout.mutate()}>
-                    <LogOut /> Sign out
+                    <LogOut /> Sign out of this device
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -186,6 +218,7 @@ export function AppLayout() {
       <NotificationsDialog open={notifOpen} onOpenChange={setNotifOpen} />
       <ClaudeConnectorDialog open={claudeOpen} onOpenChange={setClaudeOpen} />
       <FamilyDialog open={familyOpen} onOpenChange={setFamilyOpen} />
+      {accountSwitch.dialog}
     </>
   );
 }

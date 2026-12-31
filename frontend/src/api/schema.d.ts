@@ -47,8 +47,92 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
+        /**
+         * Logout
+         * @description Sign the current account out of this device; other remembered accounts stay.
+         */
         post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock
+         * @description Back to the account picker without forgetting anyone: hand the device over.
+         */
+        post: operations["lock_auth_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts
+         * @description Accounts remembered on this device, for switching without signing in to Google again.
+         *     Works signed out too (the sign-in screen lists them).
+         */
+        get: operations["accounts_auth_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch
+         * @description Switch to another account remembered on this device; asks its PIN if it has one.
+         */
+        post: operations["switch_auth_switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Pin
+         * @description Set (4–8 digits) or remove the PIN asked when someone switches to this account.
+         */
+        put: operations["set_pin_auth_pin_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1846,6 +1930,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Account */
+        Account: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string | null;
+            /** Picture Url */
+            picture_url: string | null;
+            /** Current */
+            current: boolean;
+            /** Has Pin */
+            has_pin: boolean;
+        };
         /** ActivityDay */
         ActivityDay: {
             /**
@@ -2787,6 +2886,8 @@ export interface components {
             name: string | null;
             /** Picture Url */
             picture_url: string | null;
+            /** Has Pin */
+            has_pin: boolean;
         };
         /**
          * Medal
@@ -2992,6 +3093,11 @@ export interface components {
             owner: boolean;
             /** Me */
             me: boolean;
+        };
+        /** PinIn */
+        PinIn: {
+            /** Pin */
+            pin?: string | null;
         };
         /** PlanIn */
         PlanIn: {
@@ -3892,6 +3998,13 @@ export interface components {
             /** Upcoming */
             upcoming: components["schemas"]["RecurringOut"][];
         };
+        /** SwitchIn */
+        SwitchIn: {
+            /** User Id */
+            user_id: number;
+            /** Pin */
+            pin?: string | null;
+        };
         /** SyncStatus */
         SyncStatus: {
             /** Connected */
@@ -4211,6 +4324,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    lock_auth_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_auth_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+        };
+    };
+    switch_auth_switch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_pin_auth_pin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -143,6 +143,7 @@ echo <token> | docker login ghcr.io -u <github-user> --password-stdin
 2. Google: если OAuth-приложение в Google Cloud Console в режиме **Testing**, добавьте этот email в **OAuth consent screen → Test users**, иначе Google не пустит его на вход (и к подключению Google Calendar).
 3. Tailscale: в admin console → **Users** → **Invite users** пригласите его в tailnet; на его устройстве установите Tailscale и войдите. В политике выше правило `autogroup:member` даёт и SSH-порт 2222, поэтому лучше сузить: для себя оставьте `"src": ["you@example.com"]` с портами `443, 80, 2222`, а для члена семьи добавьте `{ "src": ["partner@example.com"], "dst": ["tag:homelab"], "ip": ["443", "80"] }`.
 4. Он открывает `https://app.<домен>` и входит своим Google-аккаунтом. Finance общий, календари видны друг другу, остальное у каждого своё.
+5. Один iPad на двоих: войдите по очереди обоими аккаунтами (аватар → **Add account**). Дальше переключение без Google: аватар → **Switch to …** или **Switch user** (экран выбора). Чтобы другой не открыл ваши разделы, поставьте PIN: аватар → **Family** → **Set PIN**.
 
 ## Claude connector (MCP)
 

@@ -54,7 +54,8 @@ async def current_user(request: Request, db: AsyncSession = Depends(get_session)
     # Re-check the allowlist on every request: changing ALLOWED_EMAIL or removing a household
     # member revokes their sessions
     if user is None or not await is_allowed(db, user.email):
-        request.session.clear()
+        # drop only the signed-in account: the others remembered on this device stay
+        request.session.pop(SESSION_USER_KEY, None)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     return user
 

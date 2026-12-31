@@ -114,6 +114,7 @@
 - **Календарь**: `GET /calendar/partners` отдаёт события остальных членов семьи только для чтения; в Calendar они показаны пунктиром с именем, переключатель в меню календарей.
 - Всё остальное (привычки, проекты, Education, Applications, Interviews, уведомления, токены MCP) у каждого своё.
 - API: `GET /household`, `POST /household/members` (только владелец), `DELETE /household/members/{email}`. Миграция 0036.
+- **Один iPad на двоих**: подписанная cookie-сессия хранит `uid` и список `accounts`, вошедших на этом устройстве (до 5). `GET /auth/accounts` (работает и без входа: экран входа показывает «Who's using LifeOS?»), `POST /auth/switch` (переключиться без повторного входа в Google), `POST /auth/lock` (Switch user: к выбору аккаунта, никого не забывая), `POST /auth/logout` (убрать только текущий аккаунт с устройства). Необязательный PIN на аккаунт (`users.pin_hash`, scrypt с солью; `PUT /auth/pin`): спрашивается при переключении на него; после 5 неверных попыток пауза 5 минут. Google-вход всегда с выбором аккаунта (`prompt=select_account`). Миграция 0037.
 
 ### Сертификаты (Education → Certifications)
 - `cert_paths(id, name, description, color, position)`: роадмап из экзаменов по порядку (Kubestronaut, AWS, свои).

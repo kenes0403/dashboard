@@ -1,4 +1,4 @@
-import { CalendarDays, Lock, Trash2, UserPlus, Wallet } from "lucide-react";
+import { CalendarDays, KeyRound, Lock, Trash2, UserPlus, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { firstName, useAddMember, useHousehold, useRemoveMember } from "@/api/household";
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useMe, useSetPin } from "@/lib/auth";
 
 export function FamilyDialog({
   open,
@@ -95,6 +96,8 @@ export function FamilyDialog({
           ))}
         </ul>
 
+        <PinSection />
+
         {owner && (
           <form
             className="grid gap-2"
@@ -123,5 +126,65 @@ export function FamilyDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Your own PIN, asked when someone switches to your account on a shared device. */
+function PinSection() {
+  const me = useMe();
+  const save = useSetPin();
+  const [pin, setPin] = useState("");
+  const [editing, setEditing] = useState(false);
+  const has = me.data?.has_pin ?? false;
+  return (
+    <div className="grid gap-2 rounded-xl border p-3">
+      <div className="flex items-center gap-2">
+        <KeyRound className="size-4 text-primary" />
+        <span className="flex-1 text-sm font-medium">Your PIN {has ? "is on" : "is off"}</span>
+        {has && !editing && (
+          <Button size="sm" variant="ghost" onClick={() => save.mutate(null)}>
+            Remove
+          </Button>
+        )}
+        {!editing && (
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            {has ? "Change" : "Set PIN"}
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        On a shared iPad, switching to your account asks for it, so your private sections stay
+        yours.
+      </p>
+      {editing && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate(pin, {
+              onSuccess: () => {
+                setPin("");
+                setEditing(false);
+              },
+            });
+          }}
+        >
+          <Input
+            autoFocus
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={8}
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            placeholder="4–8 digits"
+            aria-label="New PIN"
+          />
+          <Button type="submit" disabled={pin.length < 4 || save.isPending}>
+            Save
+          </Button>
+        </form>
+      )}
+    </div>
   );
 }
